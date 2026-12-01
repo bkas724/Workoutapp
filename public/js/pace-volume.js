@@ -41,9 +41,123 @@ async function updatePaceAndVolumeHub(data) {
 
             window.cachedPaceCompletedRuns = completedRuns;
             window.cachedPaceData = data;
+            if (est5KPace && est5KPace.includes(':')) {
+                window.latestEstimatedRacePace = est5KPace;
+            }
 
             updatePaceChart(data, completedRuns, false);
         }
+
+function getCurrentAbilityRacePace(profile) {
+            const p = profile || (typeof userProfileData !== 'undefined' ? userProfileData : null);
+            if (window.latestEstimatedRacePace && String(window.latestEstimatedRacePace).includes(':')) {
+                return window.latestEstimatedRacePace;
+            }
+            const estEl = document.getElementById('est-5k-pace-display');
+            if (estEl && estEl.innerText && estEl.innerText.includes(':')) {
+                const parsed = estEl.innerText.replace(/\/\s*mi/i, '').trim();
+                if (/^\d{1,2}:\d{2}$/.test(parsed)) return parsed;
+            }
+            if (typeof calculateEst5KRacePace === 'function' && Array.isArray(window.cachedPaceCompletedRuns) && window.cachedPaceCompletedRuns.length > 0) {
+                const calc = calculateEst5KRacePace(window.cachedPaceCompletedRuns, p?.baseline5k);
+                if (calc && calc.includes(':')) return calc;
+            }
+            return p?.currentEstimated5k || p?.baseline5k || p?.activeAdjustedGoal || '8:30';
+        }
+        window.getCurrentAbilityRacePace = getCurrentAbilityRacePace;
+
+function scoreCompletedWorkoutBlocks(allCompleted) {
+            if (!allCompleted || allCompleted.length === 0) return [];
+
+            const sorted = [...allCompleted].sort((a, b) => {
+                const diff = parseLocalDate(a.dateExecuted) - parseLocalDate(b.dateExecuted);
+                if (diff !== 0) return diff;
+                return (a.sequenceOrder || 0) - (b.sequenceOrder || 0);
+            });
+
+            // Group workouts by blockId when present; slice legacy (no blockId) items into 7-item chunks
+            const rawBlocks = [];
+            const taggedMap = new Map();
+            let legacyBuffer = [];
+
+            const flushLegacy = () => {
+                for (let i = 0; i + 7 <= legacyBuffer.length; i += 7) {
+                    rawBlocks.push({
+                        workouts: legacyBuffer.slice(i, i + 7),
+                        expectedLength: 7,
+                        isLegacy: true,
+                        truncated: false
+                    });
+                }
+                legacyBuffer = [];
+            };
+
+            sorted.forEach(w => {
+                if (w.blockId) {
+                    if (legacyBuffer.length > 0) flushLegacy();
+                    if (!taggedMap.has(w.blockId)) {
+                        const blk = {
+                            blockId: w.blockId,
+                            workouts: [],
+                            expectedLength: w.expectedBlockLength || 7,
+                            isLegacy: false,
+                            truncated: Boolean(w.blockTruncatedForRaceWeek)
+                        };
+                        taggedMap.set(w.blockId, blk);
+                        rawBlocks.push(blk);
+                    }
+                    const blk = taggedMap.get(w.blockId);
+                    blk.workouts.push(w);
+                    if (w.blockTruncatedForRaceWeek) blk.truncated = true;
+                    if (w.expectedBlockLength) blk.expectedLength = w.expectedBlockLength;
+                } else {
+                    legacyBuffer.push(w);
+                }
+            });
+            if (legacyBuffer.length > 0) flushLegacy();
+
+            // Keep completed blocks OR fair partial blocks truncated for Race Week (>= 2 workouts)
+            const eligibleBlocks = rawBlocks.filter(blk => {
+                if (blk.isLegacy) return blk.workouts.length >= 7;
+                if (blk.truncated) return blk.workouts.length >= 2;
+                return blk.workouts.length >= Math.min(blk.expectedLength, 7);
+            });
+
+            const scored = [];
+            let prevEndDate = null;
+
+            eligibleBlocks.forEach(blk => {
+                const chunk = blk.workouts;
+                const startDate = parseLocalDate(chunk[0].dateExecuted);
+                const endDate = parseLocalDate(chunk[chunk.length - 1].dateExecuted);
+                let diffDays;
+
+                if (prevEndDate) {
+                    const diffTime = Math.abs(endDate - prevEndDate);
+                    diffDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
+                } else {
+                    const diffTime = Math.abs(endDate - startDate);
+                    diffDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
+                }
+
+                // Target days dynamically equals the block's actual workout count (fair for 4-6d bridge/taper & truncated blocks)
+                const targetDays = chunk.length;
+                const score = Math.min(100, Math.round((targetDays / diffDays) * 100));
+                scored.push({
+                    blockId: blk.blockId || null,
+                    workoutCount: chunk.length,
+                    expectedLength: blk.expectedLength,
+                    diffDays,
+                    score,
+                    truncated: blk.truncated
+                });
+
+                prevEndDate = endDate;
+            });
+
+            return scored;
+        }
+        window.scoreCompletedWorkoutBlocks = scoreCompletedWorkoutBlocks;
 
 function calculateRollingJITConsistency(historyWorkouts, activeWorkouts) {
             const allCompleted = [];
@@ -64,48 +178,105 @@ function calculateRollingJITConsistency(historyWorkouts, activeWorkouts) {
 
             if (allCompleted.length === 0) return 100;
 
-            allCompleted.sort((a, b) => parseLocalDate(a.dateExecuted) - parseLocalDate(b.dateExecuted));
+            const scoredBlocks = scoreCompletedWorkoutBlocks(allCompleted);
+            const recentBlocks = scoredBlocks.slice(-5);
 
-            const blocks = [];
-            for (let i = 0; i + 7 <= allCompleted.length; i += 7) {
-                blocks.push(allCompleted.slice(i, i + 7));
-            }
-
-            const recentBlocks = blocks.slice(-5);
-            const blockScores = [];
-
-            let prevEndDate = null;
-            if (blocks.length > recentBlocks.length) {
-                const precedingBlock = blocks[blocks.length - recentBlocks.length - 1];
-                prevEndDate = parseLocalDate(precedingBlock[precedingBlock.length - 1].dateExecuted);
-            }
-
-            recentBlocks.forEach(chunk => {
-                if (chunk.length < 7) return;
-
-                const endDate = parseLocalDate(chunk[chunk.length - 1].dateExecuted);
-                let diffDays;
-
-                if (prevEndDate) {
-                    const diffTime = Math.abs(endDate - prevEndDate);
-                    diffDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)));
-                } else {
-                    const startDate = parseLocalDate(chunk[0].dateExecuted);
-                    const diffTime = Math.abs(endDate - startDate);
-                    diffDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1);
-                }
-
-                const targetDays = 7;
-                const score = Math.min(100, Math.round((targetDays / diffDays) * 100));
-                blockScores.push(score);
-
-                prevEndDate = endDate;
-            });
-
-            if (blockScores.length === 0) return 100;
-            const avgScore = Math.round(blockScores.reduce((sum, s) => sum + s, 0) / blockScores.length);
+            if (recentBlocks.length === 0) return 100;
+            const avgScore = Math.round(recentBlocks.reduce((sum, b) => sum + b.score, 0) / recentBlocks.length);
             return Math.min(100, Math.max(10, avgScore));
         }
+
+function calculateJourneyAccomplishmentStats(historyWorkouts, activeWorkouts, profile) {
+            const mergedMap = new Map();
+            const addIfDone = (w) => {
+                if (!w || !w.completed) return;
+                mergedMap.set(w.id || `${w.dateExecuted}_${w.workoutTitle}`, w);
+            };
+            if (Array.isArray(historyWorkouts)) historyWorkouts.forEach(addIfDone);
+            if (Array.isArray(activeWorkouts)) activeWorkouts.forEach(addIfDone);
+
+            let allCompleted = Array.from(mergedMap.values());
+            if (profile && profile.journeyStartDate) {
+                const startMs = parseLocalDate(profile.journeyStartDate).getTime() - (24 * 60 * 60 * 1000);
+                const inJourney = allCompleted.filter(w => !w.dateExecuted || parseLocalDate(w.dateExecuted).getTime() >= startMs);
+                if (inJourney.length > 0) allCompleted = inJourney;
+            }
+
+            allCompleted.sort((a, b) => {
+                const tA = a.dateExecuted ? parseLocalDate(a.dateExecuted).getTime() : 0;
+                const tB = b.dateExecuted ? parseLocalDate(b.dateExecuted).getTime() : 0;
+                return tA - tB;
+            });
+
+            let runCount = 0;
+            let strengthCount = 0;
+            let recoveryCount = 0;
+            let totalMiles = 0;
+            let totalMinutes = 0;
+
+            const runTypes = ['run', 'easy', 'fast', 'long', 'tempo', 'interval', 'base', 'aerobic'];
+            allCompleted.forEach(w => {
+                const t = (w.type || w.actualActivityType || '').toLowerCase();
+                if (t === 'strength') {
+                    strengthCount++;
+                } else if (t === 'rest' || t === 'recovery' || t === 'walk') {
+                    recoveryCount++;
+                } else if (runTypes.includes(t) || w.workoutCategory === 'continuous_run' || w.workoutCategory === 'intervals') {
+                    runCount++;
+                } else {
+                    recoveryCount++;
+                }
+
+                if (typeof extractWorkoutMileage === 'function') {
+                    totalMiles += extractWorkoutMileage(w);
+                } else if (w.actualLoggedDistance) {
+                    totalMiles += parseFloat(w.actualLoggedDistance) || 0;
+                }
+
+                if (t !== 'rest') {
+                    const dur = parseFloat(w.actualLoggedDuration || w.targetDuration || 0);
+                    if (dur > 0) totalMinutes += dur;
+                    else if (t === 'strength' || runTypes.includes(t)) totalMinutes += 30;
+                }
+            });
+
+            // Count "Comebacks" (returned after a gap > 3 calendar days and logged a session)
+            let comebacksCount = 0;
+            let prevDateMs = null;
+            allCompleted.forEach(w => {
+                if (!w.dateExecuted) return;
+                const curMs = parseLocalDate(w.dateExecuted).getTime();
+                if (prevDateMs !== null) {
+                    const gapDays = Math.round((curMs - prevDateMs) / (1000 * 60 * 60 * 24));
+                    if (gapDays > 3) comebacksCount++;
+                }
+                prevDateMs = curMs;
+            });
+
+            const datedCompleted = allCompleted.filter(w => w.dateExecuted);
+            const scoredBlocks = scoreCompletedWorkoutBlocks(datedCompleted);
+            const totalBlocksCount = scoredBlocks.length;
+            const consistentBlocksCount = scoredBlocks.filter(b => b.score >= 80).length;
+            const flowStateBlocksCount = scoredBlocks.filter(b => b.score >= 90).length;
+            const avgConsistency = totalBlocksCount > 0
+                ? Math.round(scoredBlocks.reduce((sum, b) => sum + b.score, 0) / totalBlocksCount)
+                : 100;
+
+            return {
+                totalWorkouts: allCompleted.length,
+                runCount,
+                strengthCount,
+                recoveryCount,
+                totalMiles: parseFloat(totalMiles.toFixed(1)),
+                totalMinutes: Math.round(totalMinutes),
+                avgConsistency,
+                consistentBlocksCount,
+                flowStateBlocksCount,
+                totalBlocksCount,
+                comebacksCount
+            };
+        }
+        window.calculateJourneyAccomplishmentStats = calculateJourneyAccomplishmentStats;
 
 async function updateJITConsistencyBadge() {
             const badgeContainer = document.getElementById('jit-consistency-badge');
@@ -319,7 +490,7 @@ window.renderActivityHistoryList = async function () {
     const allWorkouts = Array.from(workoutMap.values());
 
     const profileData = window.cachedPaceData || (typeof userProfileData !== 'undefined' ? userProfileData : {});
-    const { labels: allLabels, windows: allWindows, numWeeks, startMs } = generateWeeklyTimeline(profileData.journeyStartDate, profileData.targetDate, 12);
+    const { labels: allLabels, windows: allWindows, numWeeks, startMs } = generateWeeklyTimeline(profileData.journeyStartDate, getProfileTargetDate(profileData), 12);
 
     // Determine 5-week active window slice matching the chart
     let latestActiveWeekIdx = 0;

@@ -289,7 +289,7 @@ function updatePaceChart(data, completedRuns, isFullJourney = false) {
     const goalSec = paceStringToSeconds(cleanGoal || "6:26");
 
     // 1. Generate Timeline for EVERY Week across the macrocycle
-    const { labels: allLabels, windows: allWindows, numWeeks, startMs } = generateWeeklyTimeline(data.journeyStartDate, data.targetDate, 12);
+    const { labels: allLabels, windows: allWindows, numWeeks, startMs } = generateWeeklyTimeline(data.journeyStartDate, typeof getProfileTargetDate === 'function' ? getProfileTargetDate(data) : data.targetDate, 12);
 
     // 2. Linear Projected Goal Line across all weeks
     const allProjected = [];

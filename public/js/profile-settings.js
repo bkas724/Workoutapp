@@ -82,6 +82,20 @@ function openProfileModal() {
                     dietaryNotesEl.value = (userProfileData && userProfileData.dietaryPreferences) || "";
                 }
 
+                const raceSettingsSection = document.getElementById('modal-race-logistics-section');
+                if (raceSettingsSection) {
+                    const isRace = userProfileData && userProfileData.primaryGoal === 'race';
+                    raceSettingsSection.classList.toggle('hidden', !isRace);
+                    if (isRace) {
+                        const zipEl = document.getElementById('modal-race-zip');
+                        const timeEl = document.getElementById('modal-race-time');
+                        const dateEl = document.getElementById('modal-race-date');
+                        if (zipEl) zipEl.value = userProfileData.raceZipCode || "";
+                        if (timeEl) timeEl.value = userProfileData.raceStartTime || "08:00";
+                        if (dateEl) dateEl.value = (typeof getProfileTargetDate === 'function' ? getProfileTargetDate(userProfileData) : userProfileData.targetDate) || "";
+                    }
+                }
+
                 if (typeof window.validateTargetWeight === 'function') {
                     window.validateTargetWeight();
                 }
@@ -134,6 +148,17 @@ function saveProfileModal() {
                     prescriptiveMeals: prescriptiveMealsVal,
                     dietaryPreferences: dietaryPreferencesVal
                 };
+                const modalZipEl = document.getElementById('modal-race-zip');
+                const modalTimeEl = document.getElementById('modal-race-time');
+                const modalDateEl = document.getElementById('modal-race-date');
+                if (userProfileData && userProfileData.primaryGoal === 'race') {
+                    if (modalZipEl) updates.raceZipCode = modalZipEl.value.trim() || null;
+                    if (modalTimeEl) updates.raceStartTime = modalTimeEl.value.trim() || "08:00";
+                    if (modalDateEl && modalDateEl.value.trim()) {
+                        updates.targetDate = modalDateEl.value.trim();
+                        updates["dynamicGoalData.targetDate"] = modalDateEl.value.trim();
+                    }
+                }
                 if (userProfileData) {
                     userProfileData.notificationsEnabled = notificationsEnabledVal;
                     userProfileData.prescriptiveMeals = prescriptiveMealsVal;

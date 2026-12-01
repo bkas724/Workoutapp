@@ -139,6 +139,10 @@ function submitWorkout(activityId, isBenchmark, defaultType, cbElement) {
             }).then(() => {
                 console.log("Workout metrics synced to cloud.");
                 lastUploadedWorkoutFile = null;
+                const loggedWorkout = Array.isArray(activePhaseWorkouts) ? activePhaseWorkouts.find(w => w.id === activityId) : null;
+                if (loggedWorkout && loggedWorkout.isRaceDay && typeof openJourneyGraduationModal === 'function') {
+                    setTimeout(() => openJourneyGraduationModal({ racePaceLogged: paceStr }), 600);
+                }
             }).catch(err => {
                 console.error("Error writing metrics to cloud: ", err);
                 alert("Firestore sync failure.");
@@ -160,14 +164,19 @@ function quickCompleteWorkout(activityId, isBenchmark, type) {
             const workout = activePhaseWorkouts.find(w => w.id === activityId);
             if (!workout) return;
 
-            const d = new Date();
-            const year = d.getFullYear();
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            const todayStr = `${year}-${month}-${day}`;
+            const d = typeof getAppNow === 'function' ? getAppNow() : new Date();
+            const todayStr = typeof formatLocalDateYYYYMMDD === 'function'
+                ? formatLocalDateYYYYMMDD(d)
+                : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
             const defaultDist = workout.targetDistance ? parseFloat(workout.targetDistance) : null;
-            const defaultDur = workout.targetDuration ? parseFloat(workout.targetDuration) : 30;
+            const defaultDur = type === 'rest'
+                ? (workout.targetDuration ? parseFloat(workout.targetDuration) : null)
+                : (workout.targetDuration ? parseFloat(workout.targetDuration) : 30);
+
+            const inferredEffortZone = (typeof workout.targetRPE === 'number' && workout.targetRPE >= 1 && workout.targetRPE <= 5)
+                ? workout.targetRPE
+                : (type === 'rest' ? 1 : (workout.isSpeedWorkout || isBenchmark ? 4 : (type === 'strength' ? 3 : 2)));
 
             const workoutDocRef = db.collection("users").doc(userId).collection("active_phase").doc(activityId);
             workoutDocRef.update({
@@ -176,9 +185,12 @@ function quickCompleteWorkout(activityId, isBenchmark, type) {
                 actualActivityType: type,
                 actualLoggedDistance: defaultDist,
                 actualLoggedDuration: defaultDur,
-                effortZone: 5
+                effortZone: inferredEffortZone
             }).then(() => {
-                console.log("Quick completed workout:", activityId);
+                console.log("Quick completed workout:", activityId, "Zone:", inferredEffortZone);
+                if (workout.isRaceDay && typeof openJourneyGraduationModal === 'function') {
+                    setTimeout(() => openJourneyGraduationModal({}), 600);
+                }
             }).catch(err => {
                 console.error("Quick completion error:", err);
             });

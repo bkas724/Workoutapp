@@ -88,11 +88,33 @@ To support safe weight progression and defeat cognitive overload, weight trackin
     *   **Full Journey Modal (`full-journey-chart`):** Expands the entire timeline across all macrocycle phases (12–26 weeks), plotting the full historical dataset, total journey delta, and the ultimate target weight bullseye.
 *   **7-Day Moving Average & Smoothing:** Filters daily fluid and glycogen shifts by computing a rolling average across nearby weight logs (`|dx| <= 0.5` weeks).
 
-### JIT Consistency Score Calculation
+### JIT Consistency Score Calculation (Variable-Block Aware)
 To quantify "Guilt-Free Consistency", the app calculates a rolling metric (10 to 100 score) based on the *velocity* of completing workout blocks, not specific calendar dates.
-*   **The Math:** For every block of 7 workouts, we calculate `Score = (7 / Actual_Days_Taken) * 100`.
-*   **Example:** If 7 workouts are finished in 7 days, the score is `100`. If it takes 14 days, the score is `50`. 
-*   **Smoothing:** We average this score across the user's 5 most recent blocks to create the `JIT Consistency Badge` displayed on the dashboard.
+*   **Block Grouping (`blockId`):** Workouts generated together share a `blockId` and `expectedBlockLength` (7 days for standard build blocks, 3–6 days for Pre-Race Bridge blocks, or 1–9 days for Race Week Taper blocks). Legacy logs without `blockId` fall back to 7-workout slices.
+*   **Fair Variable-Block Math:** For each completed block of $N$ workouts (or any partial build block truncated early via `blockTruncatedForRaceWeek: true` with $N \ge 2$), we compute `Score = min(100, round((N / Actual_Days_Taken) * 100))` using DST-safe `Math.round` local day differences.
+*   **Smoothing:** We average this score across the user's 5 most recent scored blocks to create the `JIT Consistency Badge` displayed on the dashboard, and across all journey blocks for the End-of-Journey Graduation Summary (alongside counts of blocks scoring $\ge 80\%$ and "Comebacks" after $>3$-day breaks).
+
+## 8. Gemini SDK, Hybrid Model Routing & Race Week Cloud Functions
+
+### A. Unified `@google/genai` SDK & Hybrid Model Architecture
+All Cloud Functions in `functions/index.js` use `@google/genai` with centralized model constants and explicit `thinkingConfig` (`thinkingLevel`) budgets to keep latency and thinking-token billing tightly controlled:
+*   **`MODEL_FAST = "gemini-3.5-flash-lite"`**: Used for all standard structured JSON endpoints (`proposeGoalPaces`, `generateMacrocyclePlan`, `generateWorkoutBlock`, `modifySingleWorkout`, `generateSecondaryWorkout`, `refreshNutritionOnly`, `generateStrengthGuidesOnly`, `backfillAIInsights`, `upgradeMacrocycleDescriptions`, GPX-backed `generateRaceWeekPlaybook`, and text/GPX `refineRaceWeekPlaybook` turns).
+*   **`MODEL_COURSE_VISION = "gemini-3.8-flash"` (`ThinkingLevel.MEDIUM`)**: Used only when an image screenshot (instead of a `.gpx` route file) is attached to `generateRaceWeekPlaybook` or `refineRaceWeekPlaybook` for visual elevation/map analysis.
+*   **Deterministic GPX Course Analyzer (`parseCourseGPX` / `parseCourseGPXAsync` in `public/js/gpx-parser.js`)**: Parses `<trkpt>` or `<rtept>` GPX files client-side (with automatic Open-Meteo `/v1/elevation` DEM fallback when a route GPX omits `<ele>` tags, scaling up to 2 batched requests / 190 points on routes `> 10 mi`), applies 5-point elevation smoothing + 4.5 ft hysteresis gain/loss filtering, 25m chord bearing detection (`>= 65°` sharp turns), dominant compass heading, and a 40-point downsampled elevation profile for Chart.js rendering—eliminating vision hallucinations and avoiding `3.8-flash` image costs. Automatically selects one of three distance-aware `pacingMode` strategies:
+    1. **`terrain_segments`**: Triggered via distance-normalized vertical load (`verticalLoadFt >= 40 && verticalPerMile >= 12`, `eleRangeFt >= 50 && verticalPerMile >= 6`, or any single mile `>= 45 ft` change) using Douglas-Peucker breakpoints (2–7 terrain phases).
+    2. **`execution_phases`**: For flat long races (`> 8 mi`, e.g., Half/Full Marathon), groups the course into 4–5 coach-standard execution & fueling phases (`Settle & Patience` → `Aerobic Cruise & Fuel` → `Mid-Race Focus & Fuel` → `Hold Form` → `Final Push`) instead of a 13–26 card wall.
+    3. **`mile_splits`**: For flat 5K–10K courses (`<= 8 mi`), preserves integer mile splits.
+
+### B. Dynamic Pre-Race Block Sizing (`computeNextBlockConfig`)
+For race plans (`primaryGoal === 'race'`) with a valid `targetDate`:
+*   **`daysUntilRace > 13`**: Standard 7-activity build block.
+*   **`10 <= daysUntilRace <= 13`**: Generates an exact `(daysUntilRace - 7)`-activity **Pre-Race Bridge Block** so completing it lands cleanly at 7 days out.
+*   **`0 <= daysUntilRace <= 9`**: Routes directly into an exact `max(1, daysUntilRace)`-activity **Race Week Taper Block** (40–60% volume cut, no heavy lower-body strength within 4–5 days, final step forced `isRaceDay: true`, `isBenchmark: true`).
+
+### C. Race Week Weather, Current-Ability Pacing & Living Playbook Endpoints
+*   **Current Ability Pacing Anchor (`getCurrentAbilityRacePace`)**: Race Week workouts, strides, and Course & Pacing mile splits always anchor strictly to the athlete's live demonstrated capability (`PACE EST.` from `calculateEst5KRacePace`, e.g., `9:57 /mi`), treating `activeAdjustedGoal` (e.g., `9:00 /mi`) strictly as secondary aspirational context so athletes never blow up chasing an unreached goal pace.
+*   **`fetchRaceWeather`**: Resolves US zip codes via Zippopotam.us (Open-Meteo Geocoding fallback) and queries Open-Meteo's free hourly forecast API for `raceStartTime`, `+30m` (interpolated between start and `+1h` for 5K/10K mid-race accuracy), `+1h`, `+2h`, plus late-race `+3h`, `+4h`, and `+5h` slots (no API key required; 15-day forecast horizon). The Playbook prompt and Hub UI automatically tailor the weather horizon by distance (`Start / +30m / +1h` for 5K–10K; expanding through `+3h` for Half and `+4h` for Marathon).
+*   **`generateRaceWeekPlaybook` / `refineRaceWeekPlaybook`**: Generates and updates in-place a structured `users/{userId}.raceWeekPlaybook` document (4-tab Living Playbook + single `lastQA` context + incrementing `icsSequence` for RFC 5545 `.ics` calendar in-place updates via deterministic `UID`s).
 
 ## 5. Security & Social Logic
 

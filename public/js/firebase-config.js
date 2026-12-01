@@ -12,3 +12,20 @@ const firebaseConfig = {
 // Initialize Firebase
 firebase.initializeApp(firebaseConfig);
 window.db = firebase.firestore();
+
+// Optional Local Emulator Suite hook (activate with ?emulator=true on localhost)
+(function connectEmulatorsIfRequested() {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if (isLocal && params.get('emulator') === 'true') {
+            window.db.useEmulator('localhost', 8080);
+            if (typeof firebase.functions === 'function') {
+                firebase.functions().useEmulator('localhost', 5001);
+            }
+            console.log('🧪 Connected to Firebase Local Emulators (Firestore:8080, Functions:5001)');
+        }
+    } catch (e) {
+        console.warn('Emulator connection skipped:', e);
+    }
+})();

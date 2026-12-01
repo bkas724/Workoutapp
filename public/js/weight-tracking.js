@@ -253,8 +253,9 @@ window.updateDashboardBMI = function (data, isFullJourney = false) {
                     const phaseIndex = data.currentPhaseIndex || 1;
 
                     let masterEndD = new Date(masterStartD);
-                    if (data.targetDate && new Date(data.targetDate) > masterStartD) {
-                        masterEndD = new Date(data.targetDate);
+                    const resolvedTargetDateStr = typeof getProfileTargetDate === 'function' ? getProfileTargetDate(data) : data.targetDate;
+                    if (resolvedTargetDateStr && parseLocalDate(resolvedTargetDateStr) > masterStartD) {
+                        masterEndD = parseLocalDate(resolvedTargetDateStr);
                     } else if (macroPlan.length > 0) {
                         for (let i = 0; i < macroPlan.length; i++) {
                             const weeks = macroPlan[i].expectedDurationWeeks || 4;

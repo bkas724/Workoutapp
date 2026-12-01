@@ -7,7 +7,7 @@ function closeEmergencyModal() {
             document.getElementById('emergency-adapt-modal').classList.add('hidden');
         }
 
-async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile) {
+async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile, gatewayOverrideNotes = "") {
     // 1. Fetch recent history (pull up to 28 completed workouts to cover the last month of activity)
     let historySnapshot = null;
     try {
@@ -223,6 +223,9 @@ async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile) {
     };
 
     // 4. Slim down profile payload (strip bmiHistory, paceHistory, large GPX blobs)
+    const resolvedTargetDate = typeof getProfileTargetDate === 'function' ? getProfileTargetDate(userProfile) : (userProfile?.targetDate || userProfile?.dynamicGoalData?.targetDate || null);
+    const resolvedDaysUntilRace = typeof getDaysUntilRace === 'function' ? getDaysUntilRace(userProfile) : null;
+
     const cleanProfile = {
         age: userProfile?.age,
         weight: userProfile?.weight,
@@ -230,6 +233,7 @@ async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile) {
         sex: userProfile?.sex,
         fitnessLevel: userProfile?.fitnessLevel,
         primaryGoal: userProfile?.primaryGoal,
+        journeyTitle: userProfile?.journeyTitle,
         daysAvailable: userProfile?.daysAvailable,
         desiredWorkoutLength: userProfile?.desiredWorkoutLength,
         includeStrength: userProfile?.includeStrength,
@@ -240,13 +244,20 @@ async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile) {
         chronicLimitations: userProfile?.chronicLimitations,
         acuteInjuries: userProfile?.acuteInjuries,
         emergencyOverrideNotes: userProfile?.emergencyOverrideNotes,
+        gatewayOverrideNotes: (gatewayOverrideNotes || userProfile?.gatewayOverrideNotes || "").trim() || null,
         prescriptiveMeals: userProfile?.prescriptiveMeals,
         dietaryPreferences: userProfile?.dietaryPreferences,
         activeAdjustedGoal: userProfile?.activeAdjustedGoal,
-        currentEstimated5k: userProfile?.currentEstimated5k,
+        currentEstimated5k: (typeof getCurrentAbilityRacePace === 'function' ? getCurrentAbilityRacePace(userProfile) : null) || userProfile?.currentEstimated5k || userProfile?.baseline5k,
         baseline5k: userProfile?.baseline5k,
         macrocyclePlan: userProfile?.macrocyclePlan,
-        journeyStartDate: userProfile?.journeyStartDate
+        journeyStartDate: userProfile?.journeyStartDate,
+        targetDate: resolvedTargetDate,
+        targetDistance: userProfile?.dynamicGoalData?.targetDistance || userProfile?.targetDistance || null,
+        daysUntilRace: resolvedDaysUntilRace,
+        raceZipCode: userProfile?.raceZipCode || null,
+        raceStartTime: userProfile?.raceStartTime || "08:00",
+        raceWeekNotes: userProfile?.raceWeekNotes || null
     };
 
     // Remove undefined/null/NaN
@@ -359,6 +370,68 @@ async function submitEmergencyAdaptation() {
                 window.isGeneratingBlock = false;
             }
         }
+
+function computeNextBlockConfig(profile, explicitDaysUntilRace) {
+    const isRace = profile && profile.primaryGoal === 'race';
+    const days = typeof explicitDaysUntilRace === 'number'
+        ? explicitDaysUntilRace
+        : (typeof getDaysUntilRace === 'function' ? getDaysUntilRace(profile) : null);
+
+    if (!isRace || days === null || days < 0) {
+        return { blockLengthDays: 7, isRaceWeek: false, isBridgeBlock: false, daysUntilRace: days };
+    }
+
+    // 0-9 days out: route straight into exact N-day Race Week Taper block ending on Race Day
+    if (days <= 9) {
+        return {
+            blockLengthDays: Math.max(1, days),
+            isRaceWeek: true,
+            isBridgeBlock: false,
+            daysUntilRace: days
+        };
+    }
+
+    // 10-13 days out (3-6 days before Race Week): generate exact (days - 7) Bridge Block so user lands cleanly at 7d out
+    if (days <= 13) {
+        return {
+            blockLengthDays: days - 7,
+            isRaceWeek: false,
+            isBridgeBlock: true,
+            daysUntilRace: days
+        };
+    }
+
+    return { blockLengthDays: 7, isRaceWeek: false, isBridgeBlock: false, daysUntilRace: days };
+}
+window.computeNextBlockConfig = computeNextBlockConfig;
+
+function isFinalJourneyBlockComplete(profile, activeWorkouts) {
+    if (!profile) return false;
+    if (profile.journeyStatus === 'recovery_lap') return true;
+    const plan = Array.isArray(profile.macrocyclePlan) && profile.macrocyclePlan.length > 0 ? profile.macrocyclePlan : null;
+    const currentPhase = profile.currentPhaseIndex || 1;
+
+    // Race plan: graduating when Race Day workout is completed or daysUntilRace <= 0 on a Race Week block
+    if (profile.primaryGoal === 'race') {
+        const hasCompletedRaceDay = Array.isArray(activeWorkouts) && activeWorkouts.some(w => w.isRaceDay && w.completed);
+        if (hasCompletedRaceDay) return true;
+        const days = typeof getDaysUntilRace === 'function' ? getDaysUntilRace(profile) : null;
+        if (days !== null && days < 0 && Array.isArray(activeWorkouts) && activeWorkouts.length > 0 && activeWorkouts.every(w => w.completed)) {
+            return true;
+        }
+        return false;
+    }
+
+    // Non-race / Health plan: graduating after finishing expected weeks of the final macrocycle phase
+    if (plan && currentPhase >= plan.length) {
+        const finalPhaseObj = plan[plan.length - 1] || {};
+        const expectedBlocks = finalPhaseObj.expectedDurationWeeks || 4;
+        const blocksDone = (profile.blocksCompletedInPhase || 0) + 1;
+        return blocksDone >= expectedBlocks;
+    }
+    return false;
+}
+window.isFinalJourneyBlockComplete = isFinalJourneyBlockComplete;
 
 async function proceedToNextPhase() {
             if (window.isGeneratingBlock) {
@@ -491,7 +564,9 @@ async function proceedToNextPhase() {
                 }
 
                 // Fetch streamlined 2-week history, training metrics, and slim profile
-                const { cleanProfile, cleanHistory, trainingMetrics } = await buildEliteCoachPayload(userDocRef, activePhaseWorkouts, userProfileData);
+                const { cleanProfile, cleanHistory, trainingMetrics } = await buildEliteCoachPayload(userDocRef, activePhaseWorkouts, userProfileData, notes);
+                const blockConfig = computeNextBlockConfig(userProfileData);
+                const weatherSummary = userProfileData?.raceWeekPlaybook?.weatherSnapshot?.summaryText || null;
 
                 // Call Firebase Cloud Function to generate AI workouts BEFORE wiping
                 let nextWorkouts = [];
@@ -501,7 +576,13 @@ async function proceedToNextPhase() {
                         phaseIndex: nextPhaseIndex,
                         profile: cleanProfile,
                         history: cleanHistory,
-                        trainingMetrics: trainingMetrics
+                        trainingMetrics: trainingMetrics,
+                        blockLengthDays: blockConfig.blockLengthDays,
+                        isRaceWeek: blockConfig.isRaceWeek,
+                        isBridgeBlock: blockConfig.isBridgeBlock,
+                        daysUntilRace: blockConfig.daysUntilRace,
+                        targetDistance: cleanProfile.targetDistance,
+                        raceWeatherContext: weatherSummary
                     });
                     nextWorkouts = aiResult.data.workouts || [];
                     const strengthGuides = aiResult.data.strengthGuides || [];
@@ -509,9 +590,21 @@ async function proceedToNextPhase() {
                     let profileUpdates = {};
 
                     profileUpdates.currentPhaseIndex = nextPhaseIndex;
+                    profileUpdates.blocksCompletedInPhase = nextPhaseIndex > previousPhaseIndex
+                        ? 0
+                        : ((userProfileData.blocksCompletedInPhase || 0) + 1);
+                    if (blockConfig.isRaceWeek) {
+                        profileUpdates.journeyStatus = "race_week";
+                    } else if (userProfileData.journeyStatus === "recovery_lap") {
+                        profileUpdates.journeyStatus = "active";
+                    }
                     profileUpdates.lastPhaseComments = notes;
                     profileUpdates.lastPhaseAverageRPE = avgRpe ? parseFloat(avgRpe) : null;
-                    profileUpdates.journeyComments = coachComments;
+                    profileUpdates.journeyComments = blockConfig.isRaceWeek
+                        ? `Race Week Taper unlocked (${blockConfig.blockLengthDays} days to Race Day)! Trust the taper and keep legs snappy.`
+                        : (blockConfig.isBridgeBlock
+                            ? `Pre-Race Bridge Block (${blockConfig.blockLengthDays} activities) tailored to land you right at the start of Race Week.`
+                            : coachComments);
                     profileUpdates.acuteInjuries = acuteNotes;
 
                     if (newWeight && !isNaN(newWeight)) {
@@ -845,5 +938,165 @@ function calculateTargetPhase(userProfileData, completedHistoryCount = 0) {
 
     return currentPhase;
 }
+
+// -----------------------------------------------------------------------------
+// GUILT-FREE RACE WEEK OVERRIDE, VICTORY LAP & RESCHEDULE HELPERS
+// -----------------------------------------------------------------------------
+async function enterRaceWeekNow() {
+    if (window.isGeneratingBlock) return;
+    if (!userProfileData || !userId || !db) return;
+
+    const days = typeof getDaysUntilRace === 'function' ? getDaysUntilRace(userProfileData) : 7;
+    const blockDays = Math.max(1, Math.min(9, days !== null && days >= 0 ? days : 7));
+
+    window.isGeneratingBlock = true;
+    showAutopilotLoader(`Building your ${blockDays}-day Race Week Taper block...`);
+
+    const userDocRef = db.collection("users").doc(userId);
+    try {
+        const totalPhases = (userProfileData.macrocyclePlan && userProfileData.macrocyclePlan.length) || 3;
+        const { cleanProfile, cleanHistory, trainingMetrics } = await buildEliteCoachPayload(userDocRef, activePhaseWorkouts, userProfileData);
+        const weatherSummary = userProfileData?.raceWeekPlaybook?.weatherSnapshot?.summaryText || null;
+
+        const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
+        const aiResult = await generateWorkoutBlock({
+            phaseIndex: totalPhases,
+            profile: cleanProfile,
+            history: cleanHistory,
+            trainingMetrics: trainingMetrics,
+            blockLengthDays: blockDays,
+            isRaceWeek: true,
+            isBridgeBlock: false,
+            daysUntilRace: days,
+            targetDistance: cleanProfile.targetDistance,
+            raceWeatherContext: weatherSummary
+        });
+
+        const nextWorkouts = aiResult.data.workouts || [];
+        const healthInsights = aiResult.data.healthInsights || null;
+
+        // Archive completed workouts from the partial build block with fair-consistency flag
+        const batchArchive = db.batch();
+        const partialBlockId = (activePhaseWorkouts.find(w => w.blockId) || {}).blockId || ("blk-partial-" + Date.now());
+        activePhaseWorkouts.forEach(w => {
+            if (w.completed) {
+                batchArchive.set(userDocRef.collection("history").doc(w.id), {
+                    ...w,
+                    blockId: w.blockId || partialBlockId,
+                    blockTruncatedForRaceWeek: true
+                });
+            }
+        });
+        const activeDocs = await userDocRef.collection("active_phase").get();
+        activeDocs.forEach(doc => batchArchive.delete(doc.ref));
+        await batchArchive.commit();
+
+        const batchWrite = db.batch();
+        nextWorkouts.forEach(w => {
+            batchWrite.set(userDocRef.collection("active_phase").doc(w.id), w);
+        });
+        await batchWrite.commit();
+
+        const profileUpdates = {
+            currentPhaseIndex: totalPhases,
+            journeyStatus: "race_week",
+            journeyComments: `Entered Race Week Taper (${blockDays} days out). Focus on sleep, hydration, and crisp legs!`
+        };
+        if (healthInsights) profileUpdates.healthInsights = healthInsights;
+        await userDocRef.update(profileUpdates);
+
+        setTimeout(() => {
+            hideAutopilotLoader();
+            window.isGeneratingBlock = false;
+            if (typeof syncRaceWeekNavAndBanners === 'function') syncRaceWeekNavAndBanners();
+            if (typeof switchTab === 'function') switchTab('race-week');
+        }, 1200);
+    } catch (err) {
+        console.error("Failed to enter Race Week:", err);
+        hideAutopilotLoader();
+        window.isGeneratingBlock = false;
+        alert("Could not generate Race Week Taper block: " + err.message);
+    }
+}
+window.enterRaceWeekNow = enterRaceWeekNow;
+
+async function startVictoryLapBlock() {
+    if (window.isGeneratingBlock) return;
+    if (!userProfileData || !userId || !db) return;
+
+    window.isGeneratingBlock = true;
+    if (typeof closeJourneyGraduationModal === 'function') closeJourneyGraduationModal();
+    showAutopilotLoader("Crafting your guilt-free 1-Week Victory Lap recovery flow...");
+
+    const userDocRef = db.collection("users").doc(userId);
+    try {
+        const { cleanProfile, cleanHistory, trainingMetrics } = await buildEliteCoachPayload(userDocRef, activePhaseWorkouts, userProfileData);
+        const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
+        const aiResult = await generateWorkoutBlock({
+            phaseIndex: userProfileData.currentPhaseIndex || 1,
+            profile: cleanProfile,
+            history: cleanHistory,
+            trainingMetrics: trainingMetrics,
+            blockLengthDays: 7,
+            isRaceWeek: false,
+            isVictoryLap: true
+        });
+
+        const nextWorkouts = aiResult.data.workouts || [];
+        const healthInsights = aiResult.data.healthInsights || null;
+
+        const batchArchive = db.batch();
+        activePhaseWorkouts.forEach(w => {
+            if (w.completed) batchArchive.set(userDocRef.collection("history").doc(w.id), w);
+        });
+        const activeDocs = await userDocRef.collection("active_phase").get();
+        activeDocs.forEach(doc => batchArchive.delete(doc.ref));
+        await batchArchive.commit();
+
+        const batchWrite = db.batch();
+        nextWorkouts.forEach(w => batchWrite.set(userDocRef.collection("active_phase").doc(w.id), w));
+        await batchWrite.commit();
+
+        const updates = {
+            journeyStatus: "recovery_lap",
+            journeyComments: "Enjoy your 1-Week Victory Lap! Easy movement, mobility, and zero pace pressure while your body absorbs the race."
+        };
+        if (healthInsights) updates.healthInsights = healthInsights;
+        await userDocRef.update(updates);
+
+        setTimeout(() => {
+            hideAutopilotLoader();
+            window.isGeneratingBlock = false;
+            if (typeof switchTab === 'function') switchTab('home');
+        }, 1200);
+    } catch (err) {
+        console.error("Victory Lap generation failed:", err);
+        hideAutopilotLoader();
+        window.isGeneratingBlock = false;
+        alert("Failed to start Victory Lap: " + err.message);
+    }
+}
+window.startVictoryLapBlock = startVictoryLapBlock;
+
+async function rescheduleRaceDate(newDateStr) {
+    if (!newDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(newDateStr)) {
+        alert("Please select a valid future date (YYYY-MM-DD).");
+        return;
+    }
+    if (!userId || !db) return;
+    try {
+        await db.collection("users").doc(userId).update({
+            targetDate: newDateStr,
+            "dynamicGoalData.targetDate": newDateStr,
+            journeyStatus: "active",
+            journeyComments: `Race date rescheduled to ${newDateStr}. Zero guilt—your plan adjusts smoothly with you!`
+        });
+        alert(`Race date updated to ${newDateStr}. When you're ready for a fresh block, tap Generate Next Phase or Modify Plan.`);
+    } catch (err) {
+        console.error("Failed to reschedule race date:", err);
+        alert("Error rescheduling race date: " + err.message);
+    }
+}
+window.rescheduleRaceDate = rescheduleRaceDate;
 
 

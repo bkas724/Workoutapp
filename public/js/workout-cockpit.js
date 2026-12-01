@@ -349,7 +349,7 @@ function renderCockpitHeroStage(stepId) {
         const randomQuote = funnyQuotes[Math.floor(Math.random() * funnyQuotes.length)];
 
         stage.innerHTML = `
-            <div class="flex flex-col items-center justify-center text-center p-6 animate-fade-in w-full h-full my-auto">
+            <div class="flex flex-col items-center text-center p-6 animate-fade-in w-full my-auto">
                 <div class="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center text-emerald-400 text-4xl sm:text-5xl md:text-6xl mb-4 shadow-[0_0_40px_rgba(16,185,129,0.35)] animate-pulse">
                     <i class="fa-solid fa-trophy"></i>
                 </div>
@@ -445,9 +445,9 @@ function renderCockpitHeroStage(stepId) {
     }
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center justify-center text-center max-w-2xl w-full h-full my-auto animate-fade-in py-2 gap-2">
+        <div class="flex flex-col items-center text-center max-w-2xl w-full my-auto animate-fade-in py-3 gap-2.5">
             <!-- Exercise Name -->
-            <h2 style="font-size: clamp(1.65rem, min(4.8vw, 5vh), 3.75rem); line-height: 1.1;" class="font-black text-white tracking-tight">
+            <h2 style="font-size: clamp(1.4rem, min(4.2vw, 4.2vh), 3.25rem); line-height: 1.15;" class="font-black text-white tracking-tight">
                 ${act.name}
             </h2>
 
@@ -459,9 +459,9 @@ function renderCockpitHeroStage(stepId) {
 
             <!-- Open Form Tip -->
             ${cueText ? `
-            <div class="my-1 px-3.5 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs sm:text-sm text-slate-300 flex items-center justify-center gap-2 shadow-inner max-w-md">
-                <i class="fa-regular fa-lightbulb text-amber-400 text-xs shrink-0"></i>
-                <span class="leading-snug font-medium line-clamp-2">${cueText}</span>
+            <div class="my-1 px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs sm:text-sm text-slate-300 flex items-start justify-center gap-2 shadow-inner max-w-md">
+                <i class="fa-regular fa-lightbulb text-amber-400 text-xs shrink-0 mt-0.5"></i>
+                <span class="leading-relaxed font-medium text-left">${cueText}</span>
             </div>
             ` : ''}
 
@@ -588,7 +588,7 @@ function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, bad
     const badgeLabel = badgeText || 'Quick Rest & Transition';
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center justify-center text-center p-3 sm:p-5 animate-fade-in w-full h-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
+        <div class="flex flex-col items-center text-center p-3 sm:p-5 animate-fade-in w-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
             <!-- Prominent UP NEXT Preview Card (Top Eye-Scan Zone) -->
             <div class="w-full bg-slate-950/80 border border-indigo-500/30 rounded-2xl p-3 sm:p-3.5 shadow-lg flex flex-col items-center gap-0.5">
                 <span class="text-[10px] sm:text-xs font-bold text-indigo-400 uppercase tracking-wider">Up Next</span>
@@ -682,7 +682,7 @@ function renderCockpitRoundRecovery(stepId) {
     const roundRestDuration = getDeterministicRoundRestSeconds(state);
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center justify-center text-center p-3 sm:p-5 animate-fade-in w-full h-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
+        <div class="flex flex-col items-center text-center p-3 sm:p-5 animate-fade-in w-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
             <!-- Round Complete Badge -->
             <span class="text-[11px] sm:text-xs font-black text-amber-400 uppercase tracking-widest bg-amber-500/10 border border-amber-500/30 px-3.5 py-1 rounded-xl shadow-sm">
                 Round ${state.currentCircuitRound} Complete
@@ -1015,7 +1015,7 @@ function renderCockpitPlaylist(stepId) {
             : (act.repsDistanceTime || '');
 
         return `
-            <div id="cockpit-item-${stepId}-${idx}" onclick="jumpToCockpitExercise('${stepId}', ${idx})" class="flex items-center justify-between p-3 sm:p-4 rounded-2xl border ${rowStyle} transition-all cursor-pointer hover:border-slate-700 active:scale-98">
+            <div id="cockpit-item-${stepId}-${idx}" onclick="jumpToCockpitExercise('${stepId}', ${idx})" class="flex items-center justify-between p-3 sm:p-4 rounded-2xl border ${rowStyle} transition-all cursor-pointer hover:border-slate-700 active:scale-98 shrink-0">
                 <div class="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                     ${statusIcon}
                     <div class="flex flex-col min-w-0 flex-1">

@@ -20,7 +20,7 @@
     <meta name="theme-color" content="#020617">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/utils.js"></script>
+    <script src="js/utils.js?v=20261201"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght::300;400;500;600;700;800&display=swap"
@@ -34,7 +34,7 @@
     <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-functions-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-storage-compat.js"></script>
 
-    <script src="js/firebase-config.js"></script>
+    <script src="js/firebase-config.js?v=20261201"></script>
 
     <style>
         body {
@@ -286,6 +286,31 @@
             </div>
         </div>
 
+        <!-- Race Week Taper Override Banner (Shown 0-7 days out when still on a normal build block) -->
+        <div class="tab-content tab-home block max-w-4xl mx-auto">
+            <div id="race-week-entry-banner"
+                class="hidden mb-4 bg-gradient-to-r from-amber-950/70 via-slate-900 to-indigo-950/70 border border-amber-500/45 rounded-2xl px-4 py-3 flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="p-2.5 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/35 shrink-0">
+                        <i class="fa-solid fa-flag-checkered text-base"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h4 class="font-extrabold text-xs sm:text-sm text-white"><span id="rw-entry-days-label">Race Day is approaching!</span> Ready for Race Week Taper?</h4>
+                        <p class="text-[11px] text-slate-300">Switch seamlessly to your tapered countdown block — zero missed-workout penalty.</p>
+                    </div>
+                </div>
+                <button onclick="enterRaceWeekNow()"
+                    class="shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-bolt text-[11px]"></i> Enter Race Week Taper
+                </button>
+            </div>
+        </div>
+
+        <!-- Race-Day Live Checklist (Time-highlighted active task + unchecked persistence, shown strictly on Race Day) -->
+        <div class="tab-content tab-home block max-w-4xl mx-auto">
+            <div id="race-day-live-checklist-container" class="hidden mb-5"></div>
+        </div>
+
         <div id="next-activity-focus" class="tab-content tab-home block mb-6 relative max-w-4xl mx-auto">
             <div id="jit-consistency-header-bar" class="flex items-center justify-between mb-3 px-1">
                 <div class="flex items-center gap-2">
@@ -314,6 +339,32 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- Race Week Hub Slim Bar (Shown 0-10 days before Race Day) -->
+        <div class="tab-content tab-home block max-w-4xl mx-auto">
+            <div id="race-week-slim-bar"
+                class="hidden mb-4 relative overflow-hidden bg-gradient-to-r from-indigo-950/80 via-slate-900 to-amber-950/60 border border-amber-500/40 rounded-xl px-4 py-2.5 shadow-lg cursor-pointer hover:border-amber-400 transition-all duration-300 group"
+                onclick="switchTab('race-week')">
+            <div class="relative z-10 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="p-2 bg-amber-500/20 text-amber-400 rounded-lg border border-amber-500/35 shrink-0">
+                        <i class="fa-solid fa-flag-checkered text-base"></i>
+                    </div>
+                    <div class="min-w-0 flex items-center gap-2 flex-wrap">
+                        <h4 class="font-extrabold text-white text-xs sm:text-sm truncate">Race Week Hub</h4>
+                        <span id="rw-slim-countdown"
+                            class="text-[10px] text-amber-300 font-black uppercase tracking-wider whitespace-nowrap bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30">Race Week</span>
+                        <span id="rw-slim-weather" class="text-[11px] text-slate-300 truncate">Open weather, gear, fueling & pacing</span>
+                        <span id="rw-slim-shift-pill" class="hidden text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-sky-500 text-slate-950 animate-pulse">Forecast Shifted</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 text-xs font-bold text-amber-300 group-hover:text-amber-200 transition-colors shrink-0">
+                    <span class="hidden sm:inline uppercase text-[10px] tracking-widest">Open</span>
+                    <i class="fa-solid fa-arrow-right text-xs transition-transform group-hover:translate-x-0.5"></i>
+                </div>
+            </div>
+        </div>
         </div>
 
         <!-- Turkey Trot Challenge Slim Bar (Placed below Today's Activity) -->
@@ -448,6 +499,18 @@
             <!-- Stage Spotlight Card (Clean Stage Name Header & Broad Goal Focus) -->
             <div id="journey-active-stage-card" class="mb-5">
                 <!-- Dynamic stage spotlight injected via JS -->
+            </div>
+
+            <!-- Journey Quick Actions: Race Week Hub & Past Journeys Trophy Case -->
+            <div class="flex flex-wrap items-center gap-2.5 mb-4">
+                <button id="journey-open-rw-btn" onclick="switchTab('race-week')"
+                    class="hidden px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
+                    <i class="fa-solid fa-flag-checkered"></i> Open Race Week Hub
+                </button>
+                <button id="journey-trophy-case-btn" onclick="openPastJourneysModal()"
+                    class="hidden px-4 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
+                    <i class="fa-solid fa-trophy text-amber-400"></i> Past Journeys Trophy Case
+                </button>
             </div>
 
             <!-- Process Goals (Health Track) -->
@@ -710,6 +773,30 @@
                 <!-- Content injected dynamically -->
             </div>
         </div>
+
+        <!-- DEDICATED RACE WEEK HUB TAB (Replaces Strength Library in Nav Slot #4 during Race Week) -->
+        <section id="tab-race-week"
+            class="tab-content tab-race-week hidden mb-6 bg-slate-900 border border-amber-500/30 rounded-2xl p-4 md:p-6 shadow-xl relative overflow-hidden">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-amber-500/15 text-amber-400 rounded-xl border border-amber-500/30">
+                        <i class="fa-solid fa-flag-checkered text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-extrabold text-xl text-slate-100 tracking-tight">Race Week Hub</h2>
+                        <p class="text-xs text-slate-400">Living Playbook — weather gear, non-bloating fuel, course splits & calendar sync</p>
+                    </div>
+                </div>
+                <button onclick="switchTab('strength')"
+                    class="text-[11px] font-bold text-slate-400 hover:text-slate-200 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer self-start sm:self-center">
+                    <i class="fa-solid fa-dumbbell text-[10px]"></i> Strength Guides
+                </button>
+            </div>
+
+            <div id="race-week-hub-content">
+                <!-- Rendered dynamically by public/js/race-week.js -->
+            </div>
+        </section>
 
         <div id="tab-checklist"
             class="tab-content tab-checklist hidden mb-6 bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-6 shadow-xl">
@@ -1987,6 +2074,18 @@
                                             </button>
                                         </div>
                                     </div>
+
+                                    <div class="space-y-1">
+                                        <label class="block font-bold text-slate-400 uppercase tracking-wider">Race Zip / City <span class="text-slate-600 font-normal normal-case">(Optional)</span></label>
+                                        <input type="text" id="intake-race-zip" placeholder="e.g. 17070"
+                                            class="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-amber-500/80">
+                                    </div>
+
+                                    <div class="space-y-1">
+                                        <label class="block font-bold text-slate-400 uppercase tracking-wider">Race Start Time <span class="text-slate-600 font-normal normal-case">(Optional)</span></label>
+                                        <input type="time" id="intake-race-time" value="08:00"
+                                            class="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-amber-500/80">
+                                    </div>
                                 </div>
                                 <div id="goal-pace-proposals" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
                                 </div>
@@ -2626,6 +2725,24 @@
                         </div>
                     </div>
 
+                    <div id="modal-race-logistics-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
+                        <span class="text-amber-400 block mb-2 text-[10px] uppercase font-bold tracking-wider">Race Day Logistics (Weather & Timeline)</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-950 p-3 rounded-2xl border border-slate-800">
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Race Date:</span>
+                                <input type="date" id="modal-race-date" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Race Zip / City:</span>
+                                <input type="text" id="modal-race-zip" placeholder="e.g. 17070" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Start Time:</span>
+                                <input type="time" id="modal-race-time" value="08:00" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="col-span-2 border-t border-slate-800/60 pt-3">
                         <span
                             class="text-slate-500 block mb-2 text-[10px] uppercase font-bold tracking-wider">Notifications</span>
@@ -3078,8 +3195,8 @@
 
         // ------------------ WORKOUT FILE PARSER ENGINE ------------------
     </script>
-    <script src="js/gpx-parser.js"></script>
-    <script src="js/journey.js"></script>
+    <script src="js/gpx-parser.js?v=20261201e"></script>
+    <script src="js/journey.js?v=20261201"></script>
     <script>
 
 
@@ -3650,24 +3767,27 @@
             </div>
         </div>
     </div>
-    <script src="js/pace-math.js"></script>
+    <script src="js/pace-math.js?v=20261201"></script>
     <script src="js/gatekeeper.js"></script>
     <script src="js/schedule.js"></script>
-    <script src="js/pace-volume.js"></script>
-    <script src="js/timeline.js"></script>
-    <script src="js/workout-logging.js"></script>
+    <script src="js/pace-volume.js?v=20261201c"></script>
+    <script src="js/timeline.js?v=20261201"></script>
+    <script src="js/workout-logging.js?v=20261201"></script>
     <script src="js/timer-utils.js"></script>
     <script src="js/workout-cockpit.js"></script>
-    <script src="js/workouts.js"></script>
+    <script src="js/workouts.js?v=20261201"></script>
     <script src="js/strength-guides.js"></script>
-    <script src="js/profile-settings.js"></script>
-    <script src="js/weight-tracking.js"></script>
-    <script src="js/phase-generation.js"></script>
+    <script src="js/profile-settings.js?v=20261201"></script>
+    <script src="js/weight-tracking.js?v=20261201"></script>
+    <script src="js/phase-generation.js?v=20261201c"></script>
     <script src="js/gpx-handlers.js"></script>
     <script src="js/timeline-utils.js"></script>
     <script src="js/loaders.js"></script>
     <script src="js/schedule-modals.js"></script>
-    <script src="js/onboarding.js"></script>
+    <script src="js/calendar-export.js?v=20261201"></script>
+    <script src="js/race-week.js?v=20261201f"></script>
+    <script src="js/onboarding.js?v=20261201"></script>
+    <script src="js/dev-simulator.js?v=20261201"></script>
     <!-- Pace Breakdown Modal -->
     <div id="pace-breakdown-modal"
         class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300 px-4">
@@ -3864,6 +3984,76 @@
                 <span class="text-slate-500 text-[11px]">Click <strong>Edit</strong> on any card to update distance, time, pace, or notes.</span>
                 <button onclick="closeActivityHistoryModal()" class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition-all cursor-pointer self-end sm:self-auto">
                     Close
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- Journey Graduation & Accomplishment Summary Modal -->
+    <div id="journey-graduation-modal"
+        class="fixed inset-0 z-[75] hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4 overflow-y-auto">
+        <div
+            class="my-auto bg-slate-900 border border-amber-500/40 rounded-3xl p-5 md:p-7 max-w-2xl w-full shadow-2xl space-y-5 relative overflow-hidden max-h-[92vh] flex flex-col">
+            <button onclick="closeJourneyGraduationModal()"
+                class="absolute top-4 right-4 text-slate-400 hover:text-white w-8 h-8 rounded-full hover:bg-slate-800 flex items-center justify-center cursor-pointer z-10"
+                title="Close and Decide Later">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+            <div id="graduation-modal-body" class="overflow-y-auto pr-1 space-y-5 custom-scrollbar">
+                <!-- Populated dynamically by openJourneyGraduationModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Past Journeys Trophy Case Modal -->
+    <div id="past-journeys-modal"
+        class="fixed inset-0 z-[75] hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div
+            class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-xl w-full shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
+            <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-800 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-trophy"></i>
+                    </span>
+                    <div>
+                        <h3 class="text-base font-black text-white">Past Journeys Trophy Case</h3>
+                        <p class="text-[11px] text-slate-400">Your permanent record of finished cycles & consistency</p>
+                    </div>
+                </div>
+                <button onclick="closePastJourneysModal()" class="text-slate-400 hover:text-white w-8 h-8 rounded-full hover:bg-slate-800 flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="past-journeys-list" class="overflow-y-auto space-y-3 pr-1 flex-1"></div>
+        </div>
+    </div>
+
+    <!-- Guilt-Free Race Reschedule / Wrap-Up Modal -->
+    <div id="race-reschedule-modal"
+        class="fixed inset-0 z-[75] hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-shield-heart text-emerald-400"></i> Life Happens — Zero Guilt
+                </h3>
+                <button onclick="closeRaceRescheduleModal()" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                Illness, weather cancellation, or schedule conflict? Your weeks of consistent training still count! Choose how you'd like to handle this race:
+            </p>
+            <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-indigo-300">Option 1: Move Race to a New Date</label>
+                <input type="date" id="reschedule-new-date" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-indigo-500">
+                <button onclick="confirmRaceReschedule()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs cursor-pointer">
+                    Update Race Date
+                </button>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-300">Option 2: Wrap Up This Journey Now</span>
+                <p class="text-[11px] text-slate-400">Skip the race event and celebrate all the training workouts, miles, and consistency you earned.</p>
+                <button onclick="wrapUpJourneyWithoutRace()" class="w-full py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-bold text-xs cursor-pointer">
+                    Wrap Up & View Accomplishments
                 </button>
             </div>
         </div>

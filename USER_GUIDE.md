@@ -113,11 +113,21 @@ The application navigation is organized into clean visual views (tabs):
   * **Repetition Pace** (e.g., 6:15 min/mi)
 * **Weight & Biometrics Dashboard**: Interactive logger and 7-day moving average chart tracking weight trends over time. The main chart isolates data to the **active phase** with phase-specific targets and entry baselines, with an expandable **Full Journey** modal to visualize the complete multi-phase trajectory.
 
-### 3.4 Strength & Equipment Matrix (`tab-strength`)
-**Goal**: Supplement running with targeted, equipment-aware strength and durability routines.
+### 3.4 Strength & Equipment Matrix (`tab-strength`) & Race Week Hub (`tab-race-week`)
+**Goal**: Supplement running with targeted, equipment-aware strength routines during build phases, and morph seamlessly into an organized **Race Week Hub** during the final 10 days before a target race.
 
 * **Hardware Filter Toggles**: Quickly toggle your active equipment availability (Dumbbells, Pull-up Bar, Treadmill, Bike).
 * **Dynamic Strength Guides**: Exercise cards filtered to display only routines executable with your available gear.
+* **Race Week Hub (`tab-race-week`, active `0–10` days before Race Day)**: Automatically replaces the Strength nav slot during Race Week Taper (with a quick link back to Strength Guides anytime). Includes:
+  * **Live Weather & Gear Checklist**: Enter your race Zip Code/City and Start Time to fetch hourly race-morning weather and generate weather-matched clothing, hydration, and shoe traction checklists. Includes automatic **Weather Shift Alerts** if the forecast changes sharply within 72 hours.
+  * **3 Zero-Duplication Playbook Tabs**:
+    1. **Game Plan**: A responsive 4-column countdown table (`Days Out` | `Activity` | `Fuel & Fluids` | `Recovery & Prep`) with inline `[Time]` pills, auto-hiding past days (with an optional toggle), a compact 3-chip Fueling Guardrails strip, and the **Race-Morning Hour-by-Hour** timeline directly beneath.
+    2. **Gear & Pack**: Weather-matched dressing rule headline plus interactive persistent checkboxes.
+    3. **Course & Pacing**: Upload a course **`.gpx`** file (recommended — computes exact elevation gain/loss via GPX or DEM lookup, grade, sharp turns, compass wind-exposure headings, and renders an interactive elevation chart) or a map screenshot fallback. Pacing automatically adapts to **Terrain-Based Pacing** on hilly/rolling courses, **Execution Phase Pacing** (4–5 fueling & rhythm blocks) on flat Half/Full Marathons (`> 8 mi`), or **Mile-by-Mile Splits** on flat 5K–10K races. Race-morning weather cards adapt to your distance (`Start / +30m / +1h` for 5K–10K, expanding through `+3h` / `+4h` for Half/Full Marathons).
+  * **Living Playbook Refinement**: Ask Coach questions or upload an image at the bottom of the Hub to update individual playbook sections in place (with `"New"` tab pills and optional 1-tap workout syncing to Today's Flow)—no messy scrolling chat logs.
+  * **Calendar Sync (`.ics` & Google Calendar)**: Export all Race Week milestones and Race-Morning clock steps into Apple/Google/Outlook Calendar; re-exporting after a weather update updates existing calendar appointments in place via stable `UID`s and incrementing `SEQUENCE` numbers.
+* **Race-Day Live Checklist (`tab-home`)**: On Race Day, an interactive clock-timed checklist appears directly on the Home tab—highlighting your active time-window task (`NOW`), keeping earlier unchecked tasks visible (`Still To Do`), and displaying a 1-line mile pacing cheat-sheet.
+* **End-of-Journey Graduation & 3-Path Transition**: Logging Race Day (or finishing the final block of a Health journey) launches the **Journey Graduation Summary** celebrating total workouts, mileage, active hours, JIT Consistency, consistent blocks earned, and comebacks—archived permanently to your **Past Journeys Trophy Case**—followed by 3 guilt-free next paths: **1-Week Victory Lap (Recovery Flow)**, **Start Next Quest**, or **Maintenance Flow**.
 
 ### 3.5 Readiness Checklist (`tab-checklist`)
 **Goal**: Pre-run gear, hydration, and safety verification.

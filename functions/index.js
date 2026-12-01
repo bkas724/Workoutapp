@@ -7,12 +7,45 @@ admin.initializeApp();
 const { defineSecret } = require("firebase-functions/params");
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 
-let GoogleGenerativeAI;
-function getGenAI(apiKey) {
-    if (!GoogleGenerativeAI) {
-        GoogleGenerativeAI = require("@google/generative-ai").GoogleGenerativeAI;
+// Centralized Gemini Model Configuration (Migrated to @google/genai)
+const MODEL_FAST = "gemini-3.5-flash-lite";
+const MODEL_COURSE_VISION = "gemini-3.8-flash";
+
+let GenAIModule;
+function getGenAIModule() {
+    if (!GenAIModule) {
+        GenAIModule = require("@google/genai");
     }
-    return new GoogleGenerativeAI(apiKey);
+    return GenAIModule;
+}
+
+function getGenAI(apiKey) {
+    const { GoogleGenAI } = getGenAIModule();
+    return new GoogleGenAI({ apiKey });
+}
+
+async function generateJsonContent(apiKey, { contents, model = MODEL_FAST, thinkingLevel = "LOW" }) {
+    const { ThinkingLevel } = getGenAIModule();
+    const ai = getGenAI(apiKey);
+    const level = ThinkingLevel[thinkingLevel] || ThinkingLevel.LOW;
+    const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingLevel: level }
+        }
+    });
+    const responseText = response.text || "";
+    try {
+        return JSON.parse(responseText);
+    } catch (e) {
+        const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+        if (match) {
+            return JSON.parse(match[0]);
+        }
+        throw new Error("Could not parse JSON from response: " + responseText);
+    }
 }
 
 exports.proposeGoalPaces = onCall({
@@ -20,8 +53,7 @@ exports.proposeGoalPaces = onCall({
     cors: true,
 }, async (request) => {
     const { age, weight, sex, fitnessLevel, targetDistance, targetDate, currentPace, daysAvailable, notes, why } = request.data;
-    
-    const ai = getGenAI(geminiApiKey.value());
+
     const prompt = `You are an elite running coach AI. 
 The user provides their details:
 - Age: ${age}
@@ -47,23 +79,11 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let pacesData;
-        try {
-            pacesData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                pacesData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-        
-        return pacesData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
     } catch (error) {
         console.error("Error writing message:", error);
         throw new HttpsError("internal", "Error saving message.", error.message);
@@ -76,7 +96,6 @@ exports.backfillAIInsights = onCall({
     timeoutSeconds: 60
 }, async (request) => {
     const { profile, activeWorkouts } = request.data;
-    const ai = getGenAI(geminiApiKey.value());
 
     const prescriptiveMealsEnabled = Boolean(profile?.prescriptiveMeals);
     const dietaryNotes = profile?.dietaryPreferences || "None specified";
@@ -145,23 +164,11 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let parsedData;
-        try {
-            parsedData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                parsedData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-        
-        return parsedData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
     } catch (error) {
         console.error("Error calling Gemini API for backfill:", error);
         throw new HttpsError("internal", "Failed to backfill AI insights.", error.message);
@@ -220,9 +227,54 @@ exports.generateWorkoutBlock = onCall({
     cors: true,
     timeoutSeconds: 120
 }, async (request) => {
-    const { profile, phaseIndex, history, simpleMode, trainingMetrics } = request.data;
-    
-    const ai = getGenAI(geminiApiKey.value());
+    const {
+        profile,
+        phaseIndex,
+        history,
+        simpleMode,
+        trainingMetrics,
+        blockLengthDays,
+        isRaceWeek,
+        isBridgeBlock,
+        isVictoryLap,
+        daysUntilRace,
+        targetDistance,
+        raceWeatherContext
+    } = request.data;
+
+    const targetDays = (typeof blockLengthDays === 'number' && blockLengthDays >= 1 && blockLengthDays <= 10)
+        ? Math.round(blockLengthDays)
+        : 7;
+    const blockId = "blk-" + Date.now();
+    const resolvedDistance = targetDistance || profile?.targetDistance || profile?.dynamicGoalData?.targetDistance || "5K";
+    const resolvedTargetDate = profile?.targetDate || profile?.dynamicGoalData?.targetDate || null;
+    const resolvedDaysUntil = typeof daysUntilRace === 'number' ? daysUntilRace : (typeof profile?.daysUntilRace === 'number' ? profile.daysUntilRace : null);
+
+    const distanceToMiles = (distLabel) => {
+        const s = String(distLabel || '').toLowerCase();
+        if (s.includes('half')) return 13.11;
+        if (s.includes('marathon')) return 26.22;
+        if (s.includes('10k')) return 6.21;
+        if (s.includes('5k')) return 3.11;
+        const n = parseFloat(s);
+        return !isNaN(n) && n > 0 ? n : 3.11;
+    };
+    const raceMiles = distanceToMiles(resolvedDistance);
+    const abilityPace = profile?.currentEstimated5k || profile?.baseline5k || profile?.activeAdjustedGoal || 'goal';
+
+    let blockModeDirective = `1. Generate a ${targetDays}-day workout block that precisely fits their Days Available to Train (use "rest" type for the remaining days).`;
+    if (isVictoryLap) {
+        blockModeDirective = `1. VICTORY LAP (POST-RACE RECOVERY FLOW): The athlete just completed a major goal! Generate a guilt-free, ultra-light ${targetDays}-day post-race recovery & mobility block (sequenceOrder 1 through ${targetDays}). Include easy walks, gentle mobility/stretching, rest days, and at most 1–2 short super-easy 15–20 min flush jogs near the end of the block. ZERO speedwork, ZERO intervals, ZERO benchmarks, ZERO heavy strength training. Keep targetRPE between 1 and 2.`;
+    } else if (isRaceWeek) {
+        blockModeDirective = `1. CRITICAL RACE WEEK TAPER DIRECTIVE: The athlete is entering RACE WEEK for their ${resolvedDistance} (${raceMiles} mi) race${resolvedTargetDate ? ` on ${resolvedTargetDate}` : ''}${raceWeatherContext ? ` (Forecast: ${raceWeatherContext})` : ''}. Generate an EXACT ${targetDays}-day taper block (sequenceOrder 1 through ${targetDays}) where sequenceOrder ${targetDays} IS RACE DAY!
+   - Drop running volume by 40–60% compared to prior blocks to maximize freshness and supercompensation.
+   - FORBID heavy lower-body strength training within 4–5 days of Race Day (no squats/lunges/deadlifts that induce DOMS). Only optional light mobility/walking/core if >3 days out.
+   - ${targetDays >= 3 ? `Place a short 15–20 min easy shakeout run + 3–4 x 15s strides at current race ability pace (~${abilityPace}/mi) 1–2 days before Race Day (sequenceOrder ${Math.max(1, targetDays - 1)} or ${Math.max(1, targetDays - 2)}), and rest/light walk on the other taper days.` : `Keep pre-race days ultra-light (10–15 min shakeout or rest/mobility).`}
+   - FINAL STEP (sequenceOrder ${targetDays}) MUST BE THE RACE EVENT: set "isRaceDay": true, "isBenchmark": true, "type": "fast", "workoutCategory": "continuous_run", "targetRPE": 5, "workoutTitle": "${profile?.journeyTitle || resolvedDistance} — Race Day!", "targetDistance": ${raceMiles}, and "targetPaceZone": "${abilityPace}". Anchor Race Day pacing strictly to their current demonstrated ability (~${abilityPace}/mi), NOT an unrealistic aspirational goal. Include calm, actionable race-day execution cues in targetInstructions.
+   - Tailor healthInsights and every jitPreparationTip to Race Week sleep, hydration/electrolytes, low-fiber pre-race fueling, and reassuring the athlete to trust the taper.`;
+    } else if (isBridgeBlock) {
+        blockModeDirective = `1. PRE-RACE BRIDGE BLOCK DIRECTIVE: The athlete is ${resolvedDaysUntil !== null ? resolvedDaysUntil : targetDays + 7} days from Race Day (${targetDays} days before Race Week begins). Generate an EXACT ${targetDays}-day bridge block (sequenceOrder 1 through ${targetDays}) so finishing this block lands them cleanly at the start of Race Week (7 days out). Include 1 sharp goal-pace touch/tune-up without creating excessive fatigue, plus steady aerobic maintenance and recovery.`;
+    }
     
     // Format Training Load & Consistency Signals
     let metricsContext = "";
@@ -330,9 +382,10 @@ User Profile:
 - Chronic Limitations (Long-term): ${profile?.chronicLimitations || 'None'}
 - Acute Injuries (Short-term): ${profile?.acuteInjuries || 'None'}
 - Emergency Overrides: ${profile?.emergencyOverrideNotes || 'None'}
+- Next-Block / Gateway Override Notes: ${profile?.gatewayOverrideNotes || 'None'}
 - Prescriptive Meals Enabled: ${prescriptiveMealsEnabled ? 'Yes' : 'No'}
 ${prescriptiveMealsEnabled ? `- Dietary Preferences/Allergies: ${dietaryNotes}` : ''}
-${profile?.primaryGoal === 'race' ? `- Target Goal Race Pace: ${profile?.activeAdjustedGoal || 'N/A'} min/mi\n` : ''}- Current Estimated Fitness Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'} min/mi
+${profile?.primaryGoal === 'race' ? `- Target Goal Race Pace: ${profile?.activeAdjustedGoal || 'N/A'} min/mi\n- Target Race Distance: ${resolvedDistance}\n${resolvedTargetDate ? `- Target Race Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}\n` : ''}${profile?.raceWeekNotes ? `- Race Week Commitments/Notes: ${profile.raceWeekNotes}\n` : ''}` : ''}- Current Estimated Fitness Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'} min/mi
 ${metricsContext}
 Recent Workout History (Last 2 Completed Blocks / Up to 14 Activities):
 ${historyContext}
@@ -341,10 +394,10 @@ ${profile?.macrocyclePlan ? `\nOverarching Macrocycle Plan:\n${JSON.stringify(pr
 
 The user is entering Macrocycle Phase ${phaseIndex || 1}.
 
-1. Generate a 7-day workout block that precisely fits their Days Available to Train (use "rest" type for the remaining days).
-If strength training is Yes, include at least 1-2 "strength" workouts.
-For main strength workouts, ALWAYS link them to a Strength Guide by generating 1 to 3 specific Strength Guides for the week (assigned unique IDs like "A", "B", "C"), setting 'strengthGuideReference' to that exact ID, and setting 'activities' to a single placeholder item (e.g. [{ "name": "Strength Circuit A", "type": "work" }]). Do NOT list custom strength exercises inline inside 'activities' for main strength workouts. Inline activities in 'activities' should only be used for warmups ("prep") or cooldowns ("cool").
-SEQUENCE ORDER RULES: For days 1 through 7, every day must have at least one activity (which could be cardio, strength, or rest). You may assign a maximum of TWO activities per day on non-rest days if it fits the user's goals. If you assign two activities on the same day, they MUST NOT be of the same type (e.g., one cardio and one strength is allowed. Two cardio or two strength is forbidden). If a day is a 'rest' day, there must be NO other activities scheduled on that day. IMPORTANT: When stacking, you MUST create two completely separate workout objects in the JSON array (one for the cardio, one for the strength) with the same sequenceOrder. DO NOT combine them into a single workout object.
+${blockModeDirective}
+${isRaceWeek || isVictoryLap ? 'Skip heavy strength guides for this block (return an empty strengthGuides array unless prescribing light bodyweight mobility).' : `If strength training is Yes, include at least 1-2 "strength" workouts.
+For main strength workouts, ALWAYS link them to a Strength Guide by generating 1 to 3 specific Strength Guides for the week (assigned unique IDs like "A", "B", "C"), setting 'strengthGuideReference' to that exact ID, and setting 'activities' to a single placeholder item (e.g. [{ "name": "Strength Circuit A", "type": "work" }]). Do NOT list custom strength exercises inline inside 'activities' for main strength workouts. Inline activities in 'activities' should only be used for warmups ("prep") or cooldowns ("cool").`}
+SEQUENCE ORDER RULES: For days 1 through ${targetDays}, every day must have at least one activity (which could be cardio, strength, or rest). You may assign a maximum of TWO activities per day on non-rest days if it fits the user's goals (EXCEPT on Race Day, where ONLY the single race workout is scheduled). If you assign two activities on the same day, they MUST NOT be of the same type (e.g., one cardio and one strength is allowed. Two cardio or two strength is forbidden). If a day is a 'rest' day, there must be NO other activities scheduled on that day. IMPORTANT: When stacking, you MUST create two completely separate workout objects in the JSON array (one for the cardio, one for the strength) with the same sequenceOrder. DO NOT combine them into a single workout object.
 
 2. Attach a 'jitPreparationTip' to EVERY workout object (including rest days). This tip should instruct the user on what to do *the day before* or *the hours leading up to* this specific workout to prepare/fuel/recover.
 
@@ -393,6 +446,7 @@ Return ONLY a valid JSON object matching this exact structure:
       "circuitRounds": "Number or null (e.g. 3 for circuits, 0 or null for linear/cardio)",
       "isSpeedWorkout": Boolean,
       "isBenchmark": Boolean,
+      "isRaceDay": Boolean,
       "intervalRepCount": "Number or null (e.g. 3, 5, 8 if interval session, else null)",
       "intervalType": "String or null ('time' or 'distance' if interval session, else null)",
       "intervalWorkValue": "Number or null (e.g. 5, 400, 1000, else null)",
@@ -451,24 +505,11 @@ Return ONLY a valid JSON object matching this exact structure:
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ 
-            model: "gemini-2.5-flash", 
-            generationConfig: { responseMimeType: "application/json" } 
+        const parsedData = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
         });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let parsedData;
-        try {
-            parsedData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                parsedData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
         
         let workouts = parsedData.workouts || parsedData;
         if (!Array.isArray(workouts)) workouts = [];
@@ -532,6 +573,12 @@ Return ONLY a valid JSON object matching this exact structure:
             return {
                 ...w,
                 id: "ai-act-" + Date.now() + "-" + index,
+                blockId: blockId,
+                expectedBlockLength: targetDays,
+                isBridgeBlock: Boolean(isBridgeBlock),
+                isRaceWeekBlock: Boolean(isRaceWeek),
+                isVictoryLap: Boolean(isVictoryLap),
+                isRaceDay: Boolean(w.isRaceDay || (isRaceWeek && Number(w.sequenceOrder) === targetDays && w.type !== 'rest')),
                 workoutTitle: workoutTitle,
                 isCircuit: isCircuit,
                 circuitRounds: circuitRounds,
@@ -543,9 +590,20 @@ Return ONLY a valid JSON object matching this exact structure:
                 rpeScore: null
             };
         });
+
+        // Guarantee Race Day flag exists on final step when generating a Race Week block
+        if (isRaceWeek && workouts.length > 0 && !workouts.some(w => w.isRaceDay)) {
+            const lastWorkout = workouts[workouts.length - 1];
+            lastWorkout.isRaceDay = true;
+            lastWorkout.isBenchmark = true;
+            if (lastWorkout.type === 'rest') lastWorkout.type = 'fast';
+            if (!lastWorkout.targetDistance) lastWorkout.targetDistance = raceMiles;
+        }
         
         return { 
             workouts, 
+            blockId,
+            blockLengthDays: targetDays,
             strengthGuides: cleanGuides,
             healthInsights: parsedData.healthInsights || null
         };
@@ -576,7 +634,6 @@ exports.generateMacrocyclePlan = onCall({
         timelineInstruction = "a STRICT 12-week foundational timeline consisting of exactly three 4-week macrocycles";
     }
 
-    const ai = getGenAI(geminiApiKey.value());
     const prompt = `You are an elite training coach AI.
 The user provides their details:
 - Age: ${profile?.age || 'Unknown'}, Weight: ${profile?.weight || 'Unknown'} lbs, Sex: ${profile?.sex || 'Unknown'}
@@ -626,23 +683,11 @@ Return ONLY a valid JSON object exactly matching this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let planData;
-        try {
-            planData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                planData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-        
-        return planData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
     } catch (error) {
         console.error("Error calling Gemini API:", error);
         throw new HttpsError("internal", "Failed to generate macrocycle plan.", error.message);
@@ -655,7 +700,6 @@ exports.generateStrengthGuidesOnly = onCall({
 }, async (request) => {
     const { phaseIndex, profile, simpleMode } = request.data;
     
-    const ai = getGenAI(geminiApiKey.value());
     const equipmentString = simpleMode ? "None / Bodyweight (User requested Simple Mode)" : (profile?.equipmentList && profile.equipmentList.length > 0 ? profile.equipmentList.join(', ') : 'None / Bodyweight');
 
     const prompt = `You are a professional elite running coach AI.
@@ -694,24 +738,11 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ 
-            model: "gemini-2.5-flash", 
-            generationConfig: { responseMimeType: "application/json" } 
+        const parsedData = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
         });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let parsedData;
-        try {
-            parsedData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                parsedData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
         
         const cleanGuides = sanitizeStrengthGuides(parsedData.strengthGuides || [], profile);
         return { strengthGuides: cleanGuides };
@@ -731,7 +762,6 @@ exports.upgradeMacrocycleDescriptions = onCall({
         throw new HttpsError("invalid-argument", "Invalid macrocyclePlan provided.");
     }
 
-    const ai = getGenAI(geminiApiKey.value());
     const prompt = `You are an elite running coach AI.
 The user has an existing Macrocycle Plan where each phase only has a single 'description'.
 We need to upgrade this plan by splitting that description into two distinct fields for the UI:
@@ -755,23 +785,11 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let planData;
-        try {
-            planData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                planData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-        
-        return planData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
     } catch (error) {
         console.error("Error calling Gemini API for upgrade:", error);
         throw new HttpsError("internal", "Failed to upgrade macrocycle descriptions.", error.message);
@@ -784,8 +802,6 @@ exports.generateSecondaryWorkout = onCall({
     timeoutSeconds: 60
 }, async (request) => {
     const { targetType, sequenceOrder, currentPhaseIndex, profileContext } = request.data;
-    
-    const ai = getGenAI(geminiApiKey.value());
     
     const prompt = `You are a professional elite running coach AI and health nutritionist.
 The user wants to add a secondary workout to their day today. The requested activity type is: "${targetType}".
@@ -838,23 +854,11 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
 CRITICAL: Do not include any text outside of the JSON object. Do not wrap in markdown code blocks.`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-        
-        let workoutData;
-        try {
-            workoutData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                workoutData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-        
-        return workoutData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
     } catch (error) {
         console.error("Error generating secondary workout:", error);
         throw new HttpsError("internal", "Failed to generate secondary workout.", error.message);
@@ -867,7 +871,6 @@ exports.refreshNutritionOnly = onCall({
     timeoutSeconds: 60
 }, async (request) => {
     const { profile } = request.data;
-    const ai = getGenAI(geminiApiKey.value());
 
     const prescriptiveMealsEnabled = Boolean(profile?.prescriptiveMeals);
     const dietaryNotes = profile?.dietaryPreferences || "None specified";
@@ -905,23 +908,11 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-
-        let parsedData;
-        try {
-            parsedData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                parsedData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
-
-        return parsedData;
+        return await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
     } catch (error) {
         console.error("Error calling Gemini API for nutrition refresh:", error);
         throw new HttpsError("internal", "Failed to refresh nutrition recommendations.", error.message);
@@ -938,7 +929,6 @@ exports.modifySingleWorkout = onCall({
         throw new HttpsError("invalid-argument", "Missing currentWorkout or userNotes.");
     }
 
-    const ai = getGenAI(geminiApiKey.value());
     const prompt = `You are an elite endurance training coach AI.
 The user wants to replace/modify a single workout in their current training block due to schedule changes, fatigue, or preferences.
 
@@ -1008,21 +998,11 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 }`;
 
     try {
-        const model = ai.getGenerativeModel({ model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json" } });
-        const result = await model.generateContent(prompt);
-        const responseText = result.response.text();
-
-        let parsedData;
-        try {
-            parsedData = JSON.parse(responseText);
-        } catch (e) {
-            const match = responseText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-            if (match) {
-                parsedData = JSON.parse(match[0]);
-            } else {
-                throw new Error("Could not parse JSON from response: " + responseText);
-            }
-        }
+        const parsedData = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
 
         const replacement = parsedData.workout || parsedData;
         return {
@@ -1040,5 +1020,609 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     } catch (error) {
         console.error("Error modifying single workout:", error);
         throw new HttpsError("internal", "Failed to generate replacement workout.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// RACE WEEK WEATHER FETCH (Zippopotam.us + Open-Meteo Hourly Forecast, No API Key)
+// -----------------------------------------------------------------------------
+function wmoCodeToCondition(code) {
+    const c = Number(code);
+    if (c === 0) return "Clear";
+    if (c === 1) return "Mostly Clear";
+    if (c === 2) return "Partly Cloudy";
+    if (c === 3) return "Overcast";
+    if (c === 45 || c === 48) return "Fog";
+    if (c >= 51 && c <= 55) return "Drizzle";
+    if (c === 56 || c === 57) return "Freezing Drizzle";
+    if (c === 61) return "Light Rain";
+    if (c === 63) return "Rain";
+    if (c === 65) return "Heavy Rain";
+    if (c === 66 || c === 67) return "Freezing Rain";
+    if (c >= 71 && c <= 77) return "Snow";
+    if (c === 80) return "Light Showers";
+    if (c === 81) return "Rain Showers";
+    if (c === 82) return "Heavy Showers";
+    if (c >= 85 && c <= 86) return "Snow Showers";
+    if (c >= 95) return "Thunderstorm";
+    return "Mixed Conditions";
+}
+
+function windDegToCompass(deg) {
+    if (typeof deg !== 'number' || isNaN(deg)) return "";
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return dirs[Math.round(((deg % 360) / 45)) % 8];
+}
+
+exports.fetchRaceWeather = onCall({
+    cors: true,
+    timeoutSeconds: 30
+}, async (request) => {
+    const { zipCode, raceDate, raceStartTime } = request.data || {};
+    const rawLocation = String(zipCode || "").trim();
+    if (!rawLocation) {
+        throw new HttpsError("invalid-argument", "Please provide a zip code or city for race weather.");
+    }
+    if (!raceDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(raceDate).trim())) {
+        throw new HttpsError("invalid-argument", "Valid raceDate (YYYY-MM-DD) is required.");
+    }
+
+    let lat = null;
+    let lon = null;
+    let locationLabel = rawLocation;
+
+    try {
+        // 1. Resolve 5-digit US zip code via Zippopotam.us first
+        if (/^\d{5}$/.test(rawLocation)) {
+            const zipRes = await fetch(`https://api.zippopotam.us/us/${rawLocation}`);
+            if (zipRes.ok) {
+                const zipData = await zipRes.json();
+                const place = zipData.places && zipData.places[0];
+                if (place) {
+                    lat = parseFloat(place.latitude);
+                    lon = parseFloat(place.longitude);
+                    locationLabel = `${place["place name"]}, ${place["state abbreviation"]}`;
+                }
+            }
+        }
+
+        // 2. Fallback to Open-Meteo Geocoding API (supports city names & international postal codes)
+        if (lat === null || lon === null || isNaN(lat) || isNaN(lon)) {
+            const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(rawLocation)}&count=1&language=en&format=json`);
+            if (geoRes.ok) {
+                const geoData = await geoRes.json();
+                const hit = geoData.results && geoData.results[0];
+                if (hit) {
+                    lat = hit.latitude;
+                    lon = hit.longitude;
+                    locationLabel = [hit.name, hit.admin1, hit.country_code].filter(Boolean).join(", ");
+                }
+            }
+        }
+
+        if (lat === null || lon === null || isNaN(lat) || isNaN(lon)) {
+            throw new HttpsError("not-found", `Could not locate "${rawLocation}". Try a 5-digit US zip code or City, State.`);
+        }
+
+        // 3. Check 16-day forecast horizon
+        const [ry, rm, rd] = String(raceDate).split('-').map(Number);
+        const raceDayUtc = Date.UTC(ry, rm - 1, rd);
+        const now = new Date();
+        const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+        const diffDays = Math.round((raceDayUtc - todayUtc) / (1000 * 60 * 60 * 24));
+
+        if (diffDays > 15) {
+            return {
+                available: false,
+                locationLabel,
+                lat,
+                lon,
+                raceDate,
+                raceStartTime: raceStartTime || "08:00",
+                reason: `Live hourly forecast unlocks within 15 days of race day (${diffDays} days away).`
+            };
+        }
+        if (diffDays < -1) {
+            return {
+                available: false,
+                locationLabel,
+                lat,
+                lon,
+                raceDate,
+                raceStartTime: raceStartTime || "08:00",
+                reason: "Race date is in the past."
+            };
+        }
+
+        // 4. Query Open-Meteo Hourly Forecast
+        const meteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+            `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m` +
+            `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto` +
+            `&start_date=${raceDate}&end_date=${raceDate}`;
+
+        const wxRes = await fetch(meteoUrl);
+        if (!wxRes.ok) {
+            throw new Error(`Open-Meteo HTTP ${wxRes.status}`);
+        }
+        const wxData = await wxRes.json();
+        const h = wxData.hourly;
+        if (!h || !Array.isArray(h.time) || h.time.length === 0) {
+            throw new Error("Hourly weather data unavailable for this date.");
+        }
+
+        const { startHour, startMin } = (() => {
+            const m = String(raceStartTime || "08:00").match(/^(\d{1,2}):(\d{2})/);
+            if (!m) return { startHour: 8, startMin: 0 };
+            return {
+                startHour: Math.max(0, Math.min(23, parseInt(m[1], 10))),
+                startMin: Math.max(0, Math.min(59, parseInt(m[2], 10)))
+            };
+        })();
+        const startTotalMins = startHour * 60 + startMin;
+
+        const extractAtOffset = (offsetMins) => {
+            const totalMins = startTotalMins + offsetMins;
+            const h0 = Math.max(0, Math.min(h.time.length - 1, Math.floor(totalMins / 60)));
+            const h1 = Math.max(0, Math.min(h.time.length - 1, h0 + 1));
+            const frac = (totalMins % 60) / 60;
+            const lerp = (arr) => {
+                const v0 = Number(arr[h0] || 0);
+                const v1 = Number(arr[h1] || 0);
+                return v0 + (v1 - v0) * frac;
+            };
+            const nearIdx = frac < 0.5 ? h0 : h1;
+            const dispH = Math.floor(totalMins / 60) % 24;
+            const dispM = totalMins % 60;
+            const timeLabel = `${String(dispH).padStart(2, '0')}:${String(dispM).padStart(2, '0')}`;
+            return {
+                timeLabel,
+                tempF: Math.round(lerp(h.temperature_2m)),
+                feelsLikeF: Math.round(lerp(h.apparent_temperature)),
+                windMph: Math.round(lerp(h.wind_speed_10m)),
+                windDir: windDegToCompass(h.wind_direction_10m[nearIdx]),
+                precipProb: Math.round(lerp(h.precipitation_probability)),
+                precipIn: parseFloat(lerp(h.precipitation).toFixed(2)),
+                humidity: Math.round(lerp(h.relative_humidity_2m)),
+                condition: wmoCodeToCondition(h.weather_code[nearIdx])
+            };
+        };
+
+        const atStart = extractAtOffset(0);
+        const plus30m = extractAtOffset(30);
+        const plus1h = extractAtOffset(60);
+        const plus2h = extractAtOffset(120);
+        const plus3h = (startHour + 3 < h.time.length) ? extractAtOffset(180) : null;
+        const plus4h = (startHour + 4 < h.time.length) ? extractAtOffset(240) : null;
+        const plus5h = (startHour + 5 < h.time.length) ? extractAtOffset(300) : null;
+
+        const lateNote = plus4h
+            ? ` Late-race (+4h @ ${plus4h.timeLabel}): ${plus4h.condition}, ${plus4h.tempF}°F (feels like ${plus4h.feelsLikeF}°F), ${plus4h.precipProb}% precip.`
+            : (plus3h ? ` Late-race (+3h @ ${plus3h.timeLabel}): ${plus3h.condition}, ${plus3h.tempF}°F.` : "");
+        const summaryText = `${locationLabel} at ${atStart.timeLabel}: ${atStart.condition}, ${atStart.tempF}°F (feels like ${atStart.feelsLikeF}°F), wind ${atStart.windMph} mph ${atStart.windDir}, ${atStart.precipProb}% precip (${atStart.humidity}% humidity). +30m (${plus30m.timeLabel}): ${plus30m.tempF}°F, ${plus30m.precipProb}% precip. +1h (${plus1h.timeLabel}): ${plus1h.condition}, ${plus1h.tempF}°F, ${plus1h.precipProb}% precip.${lateNote}`;
+
+        return {
+            available: true,
+            locationLabel,
+            zipCode: rawLocation,
+            lat,
+            lon,
+            raceDate,
+            raceStartTime: raceStartTime || "08:00",
+            fetchedAt: new Date().toISOString(),
+            atStart,
+            plus30m,
+            plus1h,
+            plus2h,
+            ...(plus3h ? { plus3h } : {}),
+            ...(plus4h ? { plus4h } : {}),
+            ...(plus5h ? { plus5h } : {}),
+            summaryText
+        };
+    } catch (error) {
+        if (error instanceof HttpsError) throw error;
+        console.error("fetchRaceWeather error:", error);
+        throw new HttpsError("internal", "Failed to fetch race weather forecast.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// RACE WEEK PLAYBOOK GENERATOR (Hybrid: Gemini 3.8 Flash for Course Maps, 3.5 Flash-Lite otherwise)
+// -----------------------------------------------------------------------------
+function parseTargetDistanceMiles(targetDistance, courseGpxMetrics) {
+    if (courseGpxMetrics && Number(courseGpxMetrics.totalDistanceMiles) > 0) {
+        return Number(courseGpxMetrics.totalDistanceMiles);
+    }
+    const raw = String(targetDistance || "5K").toLowerCase();
+    if (raw.includes("half") || raw.includes("13.1")) return 13.11;
+    if (raw.includes("marathon") || raw.includes("26.2")) return 26.22;
+    if (raw.includes("50k")) return 31.07;
+    if (raw.includes("10k")) return 6.21;
+    if (raw.includes("5k")) return 3.11;
+    const m = raw.match(/(\d+(?:\.\d+)?)\s*(mi|mile|miles|k|km)?/);
+    if (m) {
+        const val = parseFloat(m[1]);
+        if (!isNaN(val) && val > 0) {
+            return (m[2] === "k" || m[2] === "km") ? val * 0.621371 : val;
+        }
+    }
+    return 3.11;
+}
+
+function estimateRaceDurationHours(distMiles, paceStr) {
+    const m = String(paceStr || "").match(/(\d{1,2}):(\d{2})/);
+    const paceMins = m ? (parseInt(m[1], 10) + parseInt(m[2], 10) / 60) : 9.5;
+    return (distMiles * paceMins) / 60;
+}
+
+function formatRaceWeatherContext(weather, distMiles, estDurationHrs) {
+    if (!weather || !weather.available) {
+        return `Live forecast unavailable (${weather?.reason || "Not provided yet"}). Give smart seasonal & general race-day recommendations.`;
+    }
+    const lines = [
+        `Live Forecast: ${weather.summaryText}`,
+        `- At Start: ${JSON.stringify(weather.atStart)}`
+    ];
+    if (distMiles <= 8 && weather.plus30m) {
+        lines.push(`- +30 Mins: ${JSON.stringify(weather.plus30m)}`);
+    }
+    lines.push(`- +1 Hour: ${JSON.stringify(weather.plus1h)}`);
+    const isLongRace = distMiles > 8 || estDurationHrs > 1.5;
+    if (isLongRace && weather.plus2h) lines.push(`- +2 Hours: ${JSON.stringify(weather.plus2h)}`);
+    if ((distMiles > 10 || estDurationHrs > 2.0) && weather.plus3h) lines.push(`- +3 Hours: ${JSON.stringify(weather.plus3h)}`);
+    if ((distMiles > 15 || estDurationHrs > 3.0) && weather.plus4h) lines.push(`- +4 Hours: ${JSON.stringify(weather.plus4h)}`);
+    if ((distMiles > 22 || estDurationHrs > 4.0) && weather.plus5h) lines.push(`- +5 Hours: ${JSON.stringify(weather.plus5h)}`);
+    if (isLongRace && (weather.plus3h || weather.plus4h)) {
+        lines.push(`NOTE FOR LONG RACE (~${estDurationHrs.toFixed(1)}h est. finish): Factor late-race temperature/sun warming and humidity into hydration, sodium/electrolyte intake, and late-race effort pacing!`);
+    }
+    return lines.join("\n");
+}
+
+/**
+ * Formats measured GPX course telemetry for Gemini playbook generation/refinement.
+ * Supports 3 modes:
+ *  - terrain_segments (hilly / meaningful grade density)
+ *  - execution_phases (flat long-distance > 8 mi grouped into 4-5 coach phases)
+ *  - mile_splits (flat 5K - 10K integer mile splits)
+ */
+function formatGpxCourseTelemetryPrompt(courseGpxMetrics, goalPace, isRefine = false) {
+    if (!courseGpxMetrics || !Array.isArray(courseGpxMetrics.mileBreakdowns) || !courseGpxMetrics.mileBreakdowns.length) {
+        return "";
+    }
+    const useTerrain = courseGpxMetrics.pacingMode === "terrain_segments"
+        && Array.isArray(courseGpxMetrics.terrainSegments)
+        && courseGpxMetrics.terrainSegments.length >= 2;
+    const useExecutionPhases = !useTerrain
+        && courseGpxMetrics.pacingMode === "execution_phases"
+        && Array.isArray(courseGpxMetrics.executionPhases)
+        && courseGpxMetrics.executionPhases.length >= 2;
+
+    const modeDesc = useTerrain
+        ? "SIGNIFICANT (Use Terrain-Based Segments)"
+        : (useExecutionPhases ? "FLAT LONG COURSE (>8 mi — Use 4-5 Execution & Fueling Phases)" : "FLAT / MINOR (Keep Integer Mile Splits)");
+
+    const header = `${isRefine ? "ATTACHED COURSE GPX TELEMETRY" : "EXACT COURSE GPX TELEMETRY PROVIDED (Use these EXACT measured numbers—do not invent elevations!)"}:
+- Total Distance: ${courseGpxMetrics.totalDistanceMiles} mi | Total Sharp Turns (>=65°): ${courseGpxMetrics.totalSharpTurns} | Terrain Mode: ${modeDesc}
+- Elevation: Start ${courseGpxMetrics.startEleFt ?? "N/A"} ft -> Peak ${courseGpxMetrics.maxEleFt ?? "N/A"} ft (at Mile ${courseGpxMetrics.peakAtMile}) -> Finish ${courseGpxMetrics.finishEleFt ?? "N/A"} ft | Total Gain: +${courseGpxMetrics.totalGainFt} ft | Total Loss: -${courseGpxMetrics.totalLossFt} ft${courseGpxMetrics.verticalPerMile != null ? ` (${courseGpxMetrics.verticalPerMile} ft/mi)` : ""}`;
+
+    if (useTerrain) {
+        const segLines = courseGpxMetrics.terrainSegments.map(s =>
+            `  * ${s.segmentLabel} [${s.terrainTag}] (${s.distMiles} mi): Gain +${s.gainFt} ft / Loss -${s.lossFt} ft (Net ${s.netFt >= 0 ? "+" : ""}${s.netFt} ft, Avg Grade ${s.avgGradePct >= 0 ? "+" : ""}${s.avgGradePct}%), Sharp Turns: ${s.sharpTurns}, Dominant Direction: ${s.dominantHeading}`
+        ).join("\n");
+        return `${header}
+- Terrain-Based Pacing Segments (DO NOT revert to arbitrary integer Mile 1/2/3 splits—output EXACTLY 1 item in coursePacingPlan.mileSplits per terrain segment below, keeping the exact mileLabel range e.g. "${courseGpxMetrics.terrainSegments[0].segmentLabel}" and matching terrainTag!):
+${segLines}
+Give a dedicated target pace (~${goalPace || "goal"}/mi effort-adjusted average across the whole race: ease back on climbs, hold steady on plateaus, and open stride on descents/finish), call out headwind/tailwind exposure vs forecast wind direction, and include one concise tip in courseTips reminding the runner not to panic if integer 1-mile GPS watch auto-laps read slower during climbs—pace by these terrain landmarks instead.`;
+    }
+
+    if (useExecutionPhases) {
+        const phaseLines = courseGpxMetrics.executionPhases.map(p =>
+            `  * ${p.segmentLabel} [${p.terrainTag}] (${p.distMiles} mi): Gain +${p.gainFt} ft / Loss -${p.lossFt} ft (Net ${p.netFt >= 0 ? "+" : ""}${p.netFt} ft), Sharp Turns: ${p.sharpTurns}, Dominant Direction: ${p.dominantHeading}`
+        ).join("\n");
+        return `${header}
+- Flat Long-Course Execution Phases (DO NOT output 13-26 repetitive individual mile cards—output EXACTLY 1 item in coursePacingPlan.mileSplits per execution phase below, keeping the exact mileLabel e.g. "${courseGpxMetrics.executionPhases[0].segmentLabel}" and terrainTag!):
+${phaseLines}
+Anchor average race pace to ~${goalPace || "goal"}/mi (patient conservative opening block, even aerobic cruise in the middle, controlled negative split/kick at the end), weaving in specific fueling/gel/hydration timing and wind direction exposure across each phase.`;
+    }
+
+    const mileLines = courseGpxMetrics.mileBreakdowns.map(m =>
+        `  * ${m.mileLabel} (${m.distMiles} mi): Gain +${m.gainFt} ft / Loss -${m.lossFt} ft (Net ${m.netFt >= 0 ? "+" : ""}${m.netFt} ft, Avg Grade ${m.avgGradePct >= 0 ? "+" : ""}${m.avgGradePct}%), Sharp Turns: ${m.sharpTurns}, Dominant Direction: ${m.dominantHeading}`
+    ).join("\n");
+    return `${header}
+- Flat / Minor-Grade Course — Use Integer Mile-by-Mile Breakdown:
+${mileLines}
+Because elevation change is minimal, keep standard integer mile splits in coursePacingPlan.mileSplits (~${goalPace || "goal"}/mi overall average, calling out headwind/tailwind from each mile's Dominant Direction and sharp turns).`;
+}
+
+exports.generateRaceWeekPlaybook = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 120
+}, async (request) => {
+    const {
+        profile,
+        weather,
+        raceStartTime,
+        raceDate,
+        raceNotes,
+        courseGpxMetrics,
+        courseImageBase64,
+        courseImageMimeType,
+        estRacePace,
+        daysUntilRace
+    } = request.data || {};
+
+    const hasGpx = Boolean(courseGpxMetrics && Array.isArray(courseGpxMetrics.mileBreakdowns) && courseGpxMetrics.mileBreakdowns.length > 0);
+    const hasImage = !hasGpx && Boolean(courseImageBase64 && String(courseImageBase64).length > 100);
+    // GPX gives exact structured math -> runs fast & cheap on gemini-3.5-flash-lite; only raw image screenshots need 3.8-flash vision!
+    const chosenModel = hasImage ? MODEL_COURSE_VISION : MODEL_FAST;
+    const thinkingLevel = hasImage ? "MEDIUM" : "LOW";
+
+    const targetDistance = profile?.targetDistance || profile?.dynamicGoalData?.targetDistance || "5K";
+    // Anchor all pacing recommendations to current demonstrated ability (PACE EST.), NOT an unreached aspirational goal
+    const abilityPace = estRacePace || profile?.currentEstimated5k || profile?.baseline5k || profile?.activeAdjustedGoal || "8:30";
+    const aspirationalGoal = profile?.activeAdjustedGoal || null;
+    const goalPace = abilityPace;
+    const startTimeStr = raceStartTime || profile?.raceStartTime || "08:00";
+    const dietaryNotes = profile?.dietaryPreferences || "None specified";
+
+    const raceDistMiles = parseTargetDistanceMiles(targetDistance, courseGpxMetrics);
+    const estDurationHrs = estimateRaceDurationHours(raceDistMiles, abilityPace);
+
+    const weatherContext = formatRaceWeatherContext(weather, raceDistMiles, estDurationHrs);
+
+    const gpxPacingMode = hasGpx
+        ? ((courseGpxMetrics.pacingMode === "terrain_segments" && Array.isArray(courseGpxMetrics.terrainSegments) && courseGpxMetrics.terrainSegments.length >= 2)
+            ? "terrain_segments"
+            : ((courseGpxMetrics.pacingMode === "execution_phases" && Array.isArray(courseGpxMetrics.executionPhases) && courseGpxMetrics.executionPhases.length >= 2)
+                ? "execution_phases"
+                : "mile_splits"))
+        : (raceDistMiles > 8 ? "execution_phases" : "mile_splits");
+
+    const courseContextBlock = hasGpx
+        ? formatGpxCourseTelemetryPrompt(courseGpxMetrics, goalPace, false)
+        : (hasImage
+            ? `COURSE MAP IMAGE ATTACHED: Carefully analyze the uploaded race course map and elevation profile! Identify starting/peak/finish elevation, net elevation gain/loss, steep climbs vs plateaus vs downhills, sharp 90-degree turns, and how the forecast weather interacts with footing/wind on this specific course. Build an adjusted pacing strategy (use terrain-phase splits if elevation is a clear factor, 4-5 execution phases for flat >8 mi races, or mile splits for flat 5K-10K) based on their ~${goalPace}/mi average goal.`
+            : (raceDistMiles > 8
+                ? `No course GPX or map uploaded yet. Because this is a longer race (${targetDistance}, ~${raceDistMiles.toFixed(1)} mi), DO NOT list 13-26 repetitive mile cards—provide 4-5 clear, coach-standard Execution & Fueling Phases (e.g. Settle & Patience -> Aerobic Cruise & Fuel -> Focus & Lock In -> Closing Kick) averaging ~${goalPace}/mi with in-race gel/hydration checkpoints.`
+                : `No course GPX or map uploaded yet. Provide a smart, disciplined even-to-slight-negative-split mile-by-mile pacing strategy for a ${targetDistance} averaging ~${goalPace}/mi.`));
+
+    const prompt = `You are an elite endurance running coach and sports nutritionist creating a concise, hyper-organized Race Week Playbook so the athlete NEVER has to scroll through messy chat threads or guess what to do.
+
+Athlete Context:
+- Race: ${profile?.journeyTitle || targetDistance} (${targetDistance}) on ${raceDate || profile?.targetDate || 'Upcoming Race Day'} at ${startTimeStr}
+- Days Until Race: ${typeof daysUntilRace === 'number' ? daysUntilRace : 'Race Week'}
+- Current Demonstrated Ability (PACE EST.): ~${abilityPace} /mi  <-- ANCHOR ALL RECOMMENDED PACES & MILE SPLITS TO THIS CURRENT ABILITY!
+${aspirationalGoal && aspirationalGoal !== abilityPace ? `- Original Aspirational Target: ${aspirationalGoal} /mi (Do NOT force splits to this faster target if current ability is ~${abilityPace}/mi; pace safely off ~${abilityPace}/mi so the athlete doesn't blow up early!)` : ''}
+- Weight: ${profile?.weight || 'Unknown'} lbs | Fitness: ${profile?.fitnessLevel || 'intermediate'}
+- Dietary Preferences / Allergies: ${dietaryNotes}
+- Other Race-Week Commitments / Notes (e.g., volleyball, travel, work): ${raceNotes || profile?.raceWeekNotes || 'None specified'}
+- Acute Injuries / Limitations: ${profile?.acuteInjuries || 'None'} | ${profile?.chronicLimitations || 'None'}
+
+Weather Context:
+${weatherContext}
+
+${courseContextBlock}
+
+CRITICAL COACHING RULES (YourFlow Pillars — Action Over Overanalysis, ZERO Duplication across tabs):
+1. "dayByDaySchedule": Cover the final ${Math.min(5, Math.max(2, (typeof daysUntilRace === 'number' && daysUntilRace > 0) ? daysUntilRace + 1 : 4))} days leading into and including Race Day (ordered from highest offsetDaysFromRace down to 0 for Race Day, e.g., 4, 3, 2, 1, 0). Factor in any athlete commitments (e.g. if they have late-night volleyball, schedule recovery/stretching the day after and post-game protein+carbs). Include shakeout + 3-4 x 15s strides 1 day before race.
+   - CRITICAL TIMING STRUCTURE: For each day, populate "activityItems", "fuelItems", and "recoveryItems" as arrays of 1–3 concise bullets: { "timeTag": "6:00 PM" | "Morning" | "Afternoon" | "Post-Game" | null, "text": "Short scannable action" }. Put specific clock times or time windows in "timeTag" whenever timing matters (e.g. early race-eve dinner at 6:00 PM, afternoon electrolytes, 9:30 PM bedtime, 6:15 AM breakfast, 6:45 AM fluid cutoff, 7:25 AM warmup, 8:00 AM race). Do NOT write long prose paragraphs!
+   - Shift to **low-fiber carbs** on offsetDaysFromRace === 1, and respect dietary preferences ("${dietaryNotes}").
+2. "fuelingGuardrails": Return ONLY the non-dated high-level guardrails (do NOT repeat full day-by-day meals already in dayByDaySchedule): daily fluid target (tailored to cold vs warm weather), day-before foods to avoid, and approved fast-digesting race-morning carbs.
+3. "gearRuleHeadline" & "gearChecklist": Give a punchy 1-line clothing rule (e.g. "Dress for 50°F, not 32°F") plus 7–10 specific, interactive checklist items tailored DIRECTLY to the weather forecast (non-cotton top, half-tights to prevent wet chafing, brim cap for rain, thin gloves, wet-traction trainers, Body Glide/Vaseline, disposable corral layer if cold/wet, plus bib/pins, charged watch, 2 alarms).
+4. "raceMorningTimeline": Return 5–7 exact chronological steps anchored backward from ${startTimeStr} (e.g. Wake & Eat at T-2h, Fluid Cutoff at T-1h15m, Indoor/Tent Mobility at T-35m, Warmup Jog + Strides at T-20m, Toss Corral Layer at T-10m, Race Start at ${startTimeStr}). Every item MUST include a strict 24-hour "clockTime24" ("HH:MM") AND "clockTimeDisplay" ("6:00 AM").
+
+Return ONLY a valid JSON object matching this exact schema:
+{
+  "summaryBanner": "String (1-2 punchy sentences summarizing weather + course/taper game plan)",
+  "gearRuleHeadline": "String (e.g. 'Dress for 50°F, not 32°F — stay dry until 10 min before the gun')",
+  "dayByDaySchedule": [
+    {
+      "offsetDaysFromRace": Number,
+      "dayLabel": "String (e.g. 'Mon', 'Tue', 'Wed', 'Thu')",
+      "activityItems": [
+        { "timeTag": "String or null (e.g. 'Morning', '9:00 PM', '7:25 AM')", "text": "String (concise action)" }
+      ],
+      "fuelItems": [
+        { "timeTag": "String or null (e.g. 'All Day', 'Afternoon', '6:00 PM', '6:15 AM')", "text": "String (concise meal/fluid cue)" }
+      ],
+      "recoveryItems": [
+        { "timeTag": "String or null (e.g. 'Evening', '9:30 PM')", "text": "String (concise sleep/mobility/prep cue)" }
+      ]
+    }
+  ],
+  "fuelingGuardrails": {
+    "dailyFluidTarget": "String (e.g. '65-80 oz/day — cold weather blunts thirst, sip steadily')",
+    "avoidDayBefore": "String (e.g. 'Skip raw salads, beans, heavy cruciferous veggies & fried/greasy foods')",
+    "raceMorningFuel": "String (e.g. '40-60g familiar fast carbs (sourdough toast + thin PB + banana)')"
+  },
+  "gearChecklist": [
+    {
+      "id": "String (unique slug e.g. 'gear_top_layer')",
+      "category": "String ('Clothing', 'Footwear & Protection', 'Race Morning', 'Logistics')",
+      "item": "String (short actionable checkbox title)",
+      "reason": "String (1 short sentence tying to weather or race comfort)"
+    }
+  ],
+  "coursePacingPlan": {
+    "hasCourseMap": ${hasGpx || hasImage},
+    "courseSource": "${hasGpx ? 'gpx' : (hasImage ? 'image' : 'none')}",
+    "pacingMode": "${gpxPacingMode}",
+    "summary": "String",
+    "elevationSummary": "String",
+    "turnSummary": "String",
+    "mileSplits": [
+      {
+        "mileLabel": "String (e.g. 'Mile 0.00 – 1.60' for terrain_segments, 'Mile 3 – 13' for execution_phases, or 'Mile 1' for mile_splits)",
+        "terrainTag": "String (e.g. 'Climb (+45 ft net)' or 'Aerobic Cruise & Fuel')",
+        "targetPace": "String (e.g. '~7:30 - 7:40')",
+        "strategy": "String (concise tactical cue)"
+      }
+    ],
+    "courseTips": ["String"]
+  },
+  "raceMorningTimeline": [
+    {
+      "id": "String (unique slug e.g. 'rm_wake_eat')",
+      "clockTime24": "String (strict 24h HH:MM e.g. '06:00')",
+      "clockTimeDisplay": "String (e.g. '6:00 AM')",
+      "title": "String (short task title)",
+      "details": "String (concise 1-sentence instruction)"
+    }
+  ]
+}`;
+
+    const contents = hasImage
+        ? [
+            { text: prompt },
+            {
+                inlineData: {
+                    mimeType: courseImageMimeType || "image/jpeg",
+                    data: String(courseImageBase64).replace(/^data:image\/\w+;base64,/, "")
+                }
+            }
+        ]
+        : prompt;
+
+    try {
+        const playbook = await generateJsonContent(geminiApiKey.value(), {
+            contents,
+            model: chosenModel,
+            thinkingLevel
+        });
+        return {
+            playbook,
+            modelUsed: chosenModel
+        };
+    } catch (error) {
+        console.error("generateRaceWeekPlaybook error:", error);
+        throw new HttpsError("internal", "Failed to generate Race Week Playbook.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// LIVING PLAYBOOK INLINE REFINEMENT (Updates specific playbook tabs in-place!)
+// -----------------------------------------------------------------------------
+exports.refineRaceWeekPlaybook = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 120
+}, async (request) => {
+    const {
+        profile,
+        currentPlaybook,
+        lastQA,
+        userMessage,
+        estRacePace,
+        courseGpxMetrics,
+        imageBase64,
+        imageMimeType,
+        weather,
+        activeWorkouts
+    } = request.data || {};
+    const abilityPace = estRacePace || currentPlaybook?.anchorAbilityPace || profile?.currentEstimated5k || profile?.baseline5k || profile?.activeAdjustedGoal || '8:30';
+
+    const hasGpx = Boolean(courseGpxMetrics && Array.isArray(courseGpxMetrics.mileBreakdowns) && courseGpxMetrics.mileBreakdowns.length > 0);
+    if (!userMessage && !imageBase64 && !hasGpx) {
+        throw new HttpsError("invalid-argument", "Provide a question/request or attach a GPX or image.");
+    }
+
+    const hasImage = !hasGpx && Boolean(imageBase64 && String(imageBase64).length > 100);
+    const chosenModel = hasImage ? MODEL_COURSE_VISION : MODEL_FAST;
+    const thinkingLevel = hasImage ? "MEDIUM" : "LOW";
+
+    const slimWorkouts = Array.isArray(activeWorkouts)
+        ? activeWorkouts.map(w => ({
+            id: w.id,
+            sequenceOrder: w.sequenceOrder,
+            workoutTitle: w.workoutTitle,
+            type: w.type,
+            targetDistance: w.targetDistance || null,
+            targetDuration: w.targetDuration || null,
+            isRaceDay: Boolean(w.isRaceDay),
+            completed: Boolean(w.completed)
+        }))
+        : [];
+
+    const prompt = `You are the athlete's elite Race Week Coach managing their Living Race Week Playbook.
+Instead of burying advice in a disorganized chat thread, you answer concisely AND patch ONLY the affected sections of their structured Playbook in place!
+
+Athlete Profile Summary:
+- Race: ${profile?.journeyTitle || 'Race'} (${profile?.targetDistance || profile?.dynamicGoalData?.targetDistance || '5K'}) | Current Demonstrated Ability (Anchor Pace): ~${abilityPace}/mi${profile?.activeAdjustedGoal && profile.activeAdjustedGoal !== abilityPace ? ` (Original Aspirational Goal: ${profile.activeAdjustedGoal}/mi — keep splits anchored to ~${abilityPace}/mi)` : ''}
+- Dietary Preferences: ${profile?.dietaryPreferences || 'None'}
+- Current Weather: ${weather?.summaryText || currentPlaybook?.weatherSnapshot?.summaryText || 'N/A'}
+
+Current Living Playbook JSON:
+${JSON.stringify({
+    summaryBanner: currentPlaybook?.summaryBanner,
+    gearRuleHeadline: currentPlaybook?.gearRuleHeadline,
+    dayByDaySchedule: currentPlaybook?.dayByDaySchedule,
+    fuelingGuardrails: currentPlaybook?.fuelingGuardrails,
+    gearChecklist: currentPlaybook?.gearChecklist,
+    coursePacingPlan: currentPlaybook?.coursePacingPlan,
+    raceMorningTimeline: currentPlaybook?.raceMorningTimeline
+}, null, 2)}
+
+${lastQA ? `Previous Single Q&A Context:\nUser: "${lastQA.question}"\nCoach: "${lastQA.reply}"\n` : ''}
+Active Race Week JIT Workouts:
+${JSON.stringify(slimWorkouts)}
+
+NEW ATHLETE MESSAGE:
+"${userMessage || (hasGpx ? 'Analyze this attached course GPX telemetry and update my course pacing plan accordingly.' : 'Analyze this attached image and update my Race Week Playbook accordingly.')}"
+${hasGpx ? formatGpxCourseTelemetryPrompt(courseGpxMetrics, currentPlaybook?.anchorAbilityPace || profile?.currentGoalPace || '', true) : (hasImage ? '(An image is attached — e.g. a race course map, elevation chart, gear photo, or meal photo. Analyze it carefully and update the relevant Playbook sections!)' : '')}
+
+INSTRUCTIONS:
+1. Write a warm, sharp, 2-4 sentence "coachReply" directly answering the user's question or confirming the adjustment.
+2. Determine which sections of the Playbook need to change. Valid keys: "summaryBanner", "gearRuleHeadline", "dayByDaySchedule", "fuelingGuardrails", "gearChecklist", "coursePacingPlan", "raceMorningTimeline".
+   - List changed keys in "updatedSections".
+   - Inside "patchedPlaybook", include ONLY the full updated values for keys listed in "updatedSections" (matching the exact schema of Current Living Playbook JSON — use structured { "timeTag", "text" } items inside dayByDaySchedule, preserve "pacingMode": "terrain_segments" | "execution_phases" | "mile_splits" on coursePacingPlan when GPX telemetry is attached, preserve existing gearChecklist IDs for unchanged items so checkboxes stay checked, and preserve strict 24h "clockTime24" on raceMorningTimeline!).
+   - If the question is purely informational (e.g. "Is Core Power + yogurt + pretzels good?" and no schedule/plan change is needed), set "updatedSections": [] and "patchedPlaybook": {}.
+3. ONLY if the athlete explicitly asked to swap/change a scheduled workout in their Race Week JIT list (e.g., "make Tuesday a rest day and Wednesday a 15-min shakeout"), populate "proposedWorkoutUpdates" with the matching uncompleted workout IDs from Active Race Week JIT Workouts. Otherwise return "proposedWorkoutUpdates": [].
+
+Return ONLY valid JSON matching this exact structure:
+{
+  "coachReply": "String (2-4 crisp sentences)",
+  "updatedSections": ["String"],
+  "patchedPlaybook": {},
+  "proposedWorkoutUpdates": [
+    {
+      "workoutId": "String (must match an id from Active Race Week JIT Workouts)",
+      "workoutTitle": "String",
+      "type": "String (walk, easy, rest, fast, recovery, etc.)",
+      "targetDistance": "Number or null",
+      "targetDuration": "Number or null",
+      "targetInstructions": "String (under 100 chars)",
+      "jitPreparationTip": "String"
+    }
+  ]
+}`;
+
+    const contents = hasImage
+        ? [
+            { text: prompt },
+            {
+                inlineData: {
+                    mimeType: imageMimeType || "image/jpeg",
+                    data: String(imageBase64).replace(/^data:image\/\w+;base64,/, "")
+                }
+            }
+        ]
+        : prompt;
+
+    try {
+        const result = await generateJsonContent(geminiApiKey.value(), {
+            contents,
+            model: chosenModel,
+            thinkingLevel
+        });
+        return {
+            coachReply: result.coachReply || "Playbook updated!",
+            updatedSections: Array.isArray(result.updatedSections) ? result.updatedSections : [],
+            patchedPlaybook: result.patchedPlaybook && typeof result.patchedPlaybook === 'object' ? result.patchedPlaybook : {},
+            proposedWorkoutUpdates: Array.isArray(result.proposedWorkoutUpdates) ? result.proposedWorkoutUpdates : [],
+            modelUsed: chosenModel
+        };
+    } catch (error) {
+        console.error("refineRaceWeekPlaybook error:", error);
+        throw new HttpsError("internal", "Failed to refine Race Week Playbook.", error.message);
     }
 });

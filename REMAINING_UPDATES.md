@@ -54,6 +54,7 @@
 ---
 
 ### 7. Settings, Data Management & PWA Infrastructure
+- [ ] **Optional 2-Way Google Calendar API Sync (OAuth)**: Upgrade from `.ics` export / Google Calendar template links to direct background Google Calendar event creation & patching if Google Sign-In OAuth is added in a future release.
 - [ ] **Profile Data Backup / Export (JSON)**: Add a 1-click "Export My Data" button in Settings to download the complete profile, macrocycle history, weight logs, and workout records as a JSON file.
 - [ ] **Profile Data Import / Restore**: Allow restoring or migrating a profile from a previously exported JSON backup file.
 - [ ] **Service Worker Update Prompt**: Show a non-intrusive toast notification when a new PWA service worker version is deployed, offering a 1-click refresh.

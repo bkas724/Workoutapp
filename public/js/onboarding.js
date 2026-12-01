@@ -117,16 +117,21 @@ async function setupProfileSync(profileId) {
                 descEl.innerText = data.journeyDescription || "";
             }
 
-            // Set remaining weeks display
-            if (data.journeyStartDate && data.targetDate) {
-                const target = new Date(data.targetDate);
-                const today = new Date();
-                const diffTime = target - today;
-                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                const displayEl = document.getElementById('days-remaining-display');
-                if (displayEl) {
-                    displayEl.innerText = `${Math.max(0, diffDays)} Days to go`;
+            // Set remaining days display (supports both root targetDate and dynamicGoalData.targetDate + dev simulator)
+            const resolvedDays = typeof getDaysUntilRace === 'function' ? getDaysUntilRace(data) : null;
+            const displayEl = document.getElementById('days-remaining-display');
+            if (displayEl) {
+                if (resolvedDays !== null) {
+                    if (resolvedDays > 0) displayEl.innerText = `${resolvedDays} Days to go`;
+                    else if (resolvedDays === 0) displayEl.innerText = 'Race Day!';
+                    else displayEl.innerText = 'Goal Horizon Reached';
+                } else {
+                    displayEl.innerText = data.primaryGoal === 'health' ? '12-Week Flow' : 'Active Journey';
                 }
+            }
+
+            if (typeof syncRaceWeekNavAndBanners === 'function') {
+                syncRaceWeekNavAndBanners();
             }
 
             // Set modal profile stats and coach comments
@@ -225,13 +230,16 @@ async function setupProfileSync(profileId) {
     });
 
     // Bind real-time listener to active phase workouts
-    activeWorkoutsListener = userDocRef.collection("active_phase").orderBy("sequenceOrder").onSnapshot((querySnapshot) => {
+    activeWorkoutsListener = userDocRef.collection("active_phase").orderBy("sequenceOrder").onSnapshot(async (querySnapshot) => {
         activePhaseWorkouts = [];
         querySnapshot.forEach((doc) => {
             activePhaseWorkouts.push(doc.data());
         });
 
         console.log("☁️ Workout snapshot updated: ", activePhaseWorkouts.length);
+        if (typeof autoSatisfyMissedRestDays === 'function') {
+            await autoSatisfyMissedRestDays();
+        }
         buildActivePhaseHTML();
         renderNextActivityCard();
         updateOverallProgressMeter();
@@ -453,9 +461,13 @@ function restartJourney() {
         if (userProfileData.dynamicGoalData) {
             if (userProfileData.primaryGoal === 'race') {
                 document.getElementById('intake-target-distance').value = userProfileData.dynamicGoalData.targetDistance || "";
-                document.getElementById('intake-date').value = userProfileData.dynamicGoalData.targetDate || "";
-                document.getElementById('intake-current-pace').value = userProfileData.dynamicGoalData.currentPace || "";
+                document.getElementById('intake-date').value = userProfileData.targetDate || userProfileData.dynamicGoalData.targetDate || "";
+                document.getElementById('intake-current-pace').value = userProfileData.currentEstimated5k || userProfileData.dynamicGoalData.currentPace || "";
                 document.getElementById('intake-goal-pace').value = userProfileData.dynamicGoalData.goalPace || "";
+                const zipEl = document.getElementById('intake-race-zip');
+                if (zipEl) zipEl.value = userProfileData.raceZipCode || "";
+                const timeEl = document.getElementById('intake-race-time');
+                if (timeEl) timeEl.value = userProfileData.raceStartTime || "08:00";
             } else if (userProfileData.primaryGoal === 'recovery') {
                 document.getElementById('intake-recovery-nature').value = userProfileData.dynamicGoalData.natureOfBreak || "injury";
                 document.getElementById('intake-recovery-phase').value = userProfileData.dynamicGoalData.currentPhase || "just_starting";
@@ -1076,11 +1088,15 @@ async function submitOnboardingForm() {
     let activeAdjustedGoal = "10:00"; // fallback
 
     if (primaryGoal === 'race') {
+        const raceZipVal = (document.getElementById('intake-race-zip')?.value || "").trim();
+        const raceTimeVal = (document.getElementById('intake-race-time')?.value || "08:00").trim();
         dynamicData = {
             targetDistance: document.getElementById('intake-target-distance').value,
             targetDate: document.getElementById('intake-date').value,
             currentPace: document.getElementById('intake-current-pace').value,
-            goalPace: document.getElementById('intake-goal-pace').value
+            goalPace: document.getElementById('intake-goal-pace').value,
+            raceZipCode: raceZipVal || null,
+            raceStartTime: raceTimeVal || "08:00"
         };
         if (!dynamicData.targetDate) {
             alert("Please select a target date for your race goal.");
@@ -1109,6 +1125,10 @@ async function submitOnboardingForm() {
         userBaselineNotes: notes,
         whyMotivation: why,
         journeyStartDate: todayStr,
+        targetDate: dynamicData.targetDate || null,
+        raceZipCode: dynamicData.raceZipCode || null,
+        raceStartTime: dynamicData.raceStartTime || "08:00",
+        blocksCompletedInPhase: 0,
         birthYear: birthYear,
         age: age,
         weight: weight,
@@ -1172,19 +1192,24 @@ async function submitOnboardingForm() {
 
     try {
         if (isRestartingJourney) {
-            // Create archive object from previous journey
-            const archiveObject = {
-                journeyStartDate: userProfileData.journeyStartDate || null,
-                journeyEndDate: new Date().toISOString(),
-                journeyTitle: userProfileData.journeyTitle || null,
-                primaryGoal: userProfileData.primaryGoal || null,
-                startingWeight: userProfileData.startingWeight || userProfileData.weight || null,
-                endingWeight: weight,
-                baselinePace: userProfileData.baseline5k || null,
-                endingPace: activeAdjustedGoal || null
-            };
-
-            profilePayload.historicalJourneys = firebase.firestore.FieldValue.arrayUnion(archiveObject);
+            // Create archive object from previous journey unless already archived via Graduation Modal
+            if (userProfileData && userProfileData.journeyStatus !== 'completed') {
+                const archiveObject = {
+                    journeyStartDate: userProfileData.journeyStartDate || null,
+                    journeyEndDate: new Date().toISOString(),
+                    journeyTitle: userProfileData.journeyTitle || null,
+                    why: userProfileData.whyMotivation || userProfileData.why || null,
+                    primaryGoal: userProfileData.primaryGoal || null,
+                    startingWeight: userProfileData.startingWeight || userProfileData.weight || null,
+                    endingWeight: weight,
+                    baselinePace: userProfileData.baseline5k || null,
+                    endingPace: userProfileData.currentEstimated5k || activeAdjustedGoal || null
+                };
+                profilePayload.historicalJourneys = firebase.firestore.FieldValue.arrayUnion(archiveObject);
+            }
+            profilePayload.raceWeekPlaybook = firebase.firestore.FieldValue.delete();
+            profilePayload.raceWeekChecklistState = firebase.firestore.FieldValue.delete();
+            profilePayload.raceDayChecklistState = firebase.firestore.FieldValue.delete();
 
             await userDocRef.update(profilePayload);
             const batchArchive = db.batch();

@@ -8,10 +8,25 @@ function updateOverallProgressMeter() {
             if (activePhaseWorkouts.length === 0) return;
             const completedCount = activePhaseWorkouts.filter(w => w.completed).length;
             const currentPhase = userProfileData ? (userProfileData.currentPhaseIndex || 1) : 1;
-            const totalCompleted = ((currentPhase - 1) * 7) + completedCount;
-            const totalWorkouts = 21; // 3 phases * 7 workouts
+            const plan = (userProfileData && Array.isArray(userProfileData.macrocyclePlan) && userProfileData.macrocyclePlan.length > 0)
+                ? userProfileData.macrocyclePlan
+                : null;
 
-            const percent = Math.min(100, Math.round((totalCompleted / totalWorkouts) * 100));
+            let totalWorkouts = 21;
+            let priorWorkouts = (currentPhase - 1) * 7;
+
+            if (plan) {
+                totalWorkouts = plan.reduce((sum, p) => sum + ((p.expectedDurationWeeks || 4) * 7), 0);
+                let completedPriorPhasesWorkouts = 0;
+                for (let i = 0; i < currentPhase - 1 && i < plan.length; i++) {
+                    completedPriorPhasesWorkouts += (plan[i].expectedDurationWeeks || 4) * 7;
+                }
+                const blocksDoneInCurrent = (userProfileData && userProfileData.blocksCompletedInPhase) || 0;
+                priorWorkouts = completedPriorPhasesWorkouts + (blocksDoneInCurrent * 7);
+            }
+
+            const totalCompleted = priorWorkouts + completedCount;
+            const percent = Math.min(100, Math.round((totalCompleted / Math.max(1, totalWorkouts)) * 100));
             const completionText = document.getElementById('overall-completion-text');
             const completionBar = document.getElementById('overall-completion-bar');
             if (completionText) completionText.innerText = `${percent}%`;
@@ -120,14 +135,15 @@ function renderJourneyPillsTrack(activePhaseIndex) {
     const currentActivePhase = (data.currentPhaseIndex || 1);
     const viewedPhase = parseInt(activePhaseIndex) || currentActivePhase;
     const totalPhases = plan.length;
-    const isRaceGoal = (data.primaryGoal || 'race') === 'race' || !!data.targetDate || !!data.activeAdjustedGoal;
+    const resolvedTargetDate = typeof getProfileTargetDate === 'function' ? getProfileTargetDate(data) : data.targetDate;
+    const isRaceGoal = (data.primaryGoal || 'race') === 'race' || !!resolvedTargetDate || !!data.activeAdjustedGoal;
 
     // Determine expected weeks for each stage to calculate proportional flex widths
     const stageWeeks = plan.map((stage, idx) => {
         let w = stage.expectedDurationWeeks || stage.durationWeeks;
         if (!w || w <= 0) {
-            if (data.journeyStartDate && data.targetDate) {
-                const totalDays = Math.ceil((new Date(data.targetDate) - new Date(data.journeyStartDate)) / (1000 * 60 * 60 * 24));
+            if (data.journeyStartDate && resolvedTargetDate) {
+                const totalDays = Math.ceil((parseLocalDate(resolvedTargetDate) - parseLocalDate(data.journeyStartDate)) / (1000 * 60 * 60 * 24));
                 const totalWeeks = Math.max(3, Math.ceil(totalDays / 7));
                 w = Math.max(1, Math.round(totalWeeks / totalPhases));
             } else {

@@ -19,6 +19,67 @@ function parseLocalDate(dateInput) {
 }
 window.parseLocalDate = parseLocalDate;
 
+// -----------------------------------------------------------------------------
+// CENTRALIZED CLOCK & RACE HORIZON HELPERS (Supports ?dev=true Time Simulator)
+// -----------------------------------------------------------------------------
+function formatLocalDateYYYYMMDD(dateInput) {
+    const d = dateInput instanceof Date ? dateInput : parseLocalDate(dateInput);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+window.formatLocalDateYYYYMMDD = formatLocalDateYYYYMMDD;
+
+function getProfileTargetDate(profile) {
+    if (!profile) return null;
+    return profile.targetDate || (profile.dynamicGoalData && profile.dynamicGoalData.targetDate) || null;
+}
+window.getProfileTargetDate = getProfileTargetDate;
+
+function getAppNow() {
+    const realNow = new Date();
+    const overrides = window.__yfDevOverrides;
+    if (!overrides) return realNow;
+
+    let simulated = new Date(realNow.getTime());
+
+    if (typeof overrides.daysUntilRace === 'number' && !isNaN(overrides.daysUntilRace)) {
+        const profile = typeof userProfileData !== 'undefined' ? userProfileData : null;
+        const targetStr = getProfileTargetDate(profile);
+        if (targetStr) {
+            const targetDate = parseLocalDate(targetStr);
+            simulated = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() - overrides.daysUntilRace, realNow.getHours(), realNow.getMinutes(), realNow.getSeconds());
+        }
+    }
+
+    if (overrides.clockTime && /^\d{1,2}:\d{2}$/.test(overrides.clockTime)) {
+        const [hh, mm] = overrides.clockTime.split(':').map(Number);
+        simulated.setHours(hh, mm, 0, 0);
+    }
+
+    return simulated;
+}
+window.getAppNow = getAppNow;
+
+function getDaysUntilRace(profile) {
+    const p = profile || (typeof userProfileData !== 'undefined' ? userProfileData : null);
+    const targetStr = getProfileTargetDate(p);
+    if (!targetStr) return null;
+
+    const overrides = window.__yfDevOverrides;
+    if (overrides && typeof overrides.daysUntilRace === 'number' && !isNaN(overrides.daysUntilRace)) {
+        return overrides.daysUntilRace;
+    }
+
+    const now = getAppNow();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetDate = parseLocalDate(targetStr);
+    const targetMidnight = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    return Math.round((targetMidnight.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24));
+}
+window.getDaysUntilRace = getDaysUntilRace;
+
 function submitSpeedWorkout(stepId, subId, isBenchmark) {
     const minInput = document.getElementById('logged-min');
     const secInput = document.getElementById('logged-sec');
@@ -98,10 +159,17 @@ function switchTab(tabId) {
         el.classList.remove('text-indigo-400');
         el.classList.add('text-slate-500');
     });
-    const btn = document.getElementById(`nav-btn-${tabId}`);
+    const navBtnId = tabId === 'race-week' ? 'nav-btn-strength' : `nav-btn-${tabId}`;
+    const btn = document.getElementById(navBtnId);
     if (btn) {
         btn.classList.remove('text-slate-500');
         btn.classList.add('text-indigo-400');
+    }
+
+    if (tabId === 'race-week' && typeof renderRaceWeekHub === 'function') {
+        renderRaceWeekHub();
+    } else if (tabId === 'home' && typeof syncRaceWeekNavAndBanners === 'function') {
+        syncRaceWeekNavAndBanners();
     }
 
     const header = document.getElementById('journey-header-card');
