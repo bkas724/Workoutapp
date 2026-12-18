@@ -48,32 +48,43 @@ function renderSwapDaysList() {
             sortedDays.forEach(day => {
                 const dayWorkouts = groupedWorkouts[day];
                 const activityNames = dayWorkouts.map(w => w.workoutTitle).join(', ');
+                const isCompletedDay = dayWorkouts.length > 0 && dayWorkouts.every(w => w.completed);
                 const isSelected = swapSelectedDay === day;
+
+                const zonePills = dayWorkouts.map(w => {
+                    const zInfo = typeof getEffortZoneInfo === 'function' ? getEffortZoneInfo(w) : null;
+                    return zInfo ? `<span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${zInfo.bg} ${zInfo.color}">${w.type === 'rest' ? 'Recovery' : zInfo.name}</span>` : '';
+                }).join(' ');
 
                 // Container Styling
                 let containerClass = "p-4 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-4 ";
-                if (isSelected) {
+                if (isCompletedDay) {
+                    containerClass += "bg-emerald-950/15 border-emerald-500/20 opacity-55";
+                } else if (isSelected) {
                     containerClass += "bg-indigo-500/10 border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.1)]";
-                } else if (swapSelectedDay) {
-                    containerClass += "bg-slate-900 border-slate-800 hover:border-slate-700";
                 } else {
                     containerClass += "bg-slate-900 border-slate-800 hover:border-slate-700";
                 }
 
                 // Button State
                 let btnHtml = '';
-                if (isSelected) {
-                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition-colors shadow-sm text-sm"><i class="fa-solid fa-xmark"></i></button>`;
+                if (isCompletedDay) {
+                    btnHtml = `<span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold text-xs shrink-0"><i class="fa-solid fa-check mr-1"></i>Done</span>`;
+                } else if (isSelected) {
+                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition-colors shadow-sm text-sm cursor-pointer"><i class="fa-solid fa-xmark"></i></button>`;
                 } else if (swapSelectedDay) {
-                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold transition-all shadow-[0_0_10px_rgba(99,102,241,0.3)] text-sm">With</button>`;
+                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold transition-all shadow-[0_0_10px_rgba(99,102,241,0.3)] text-sm cursor-pointer">With</button>`;
                 } else {
-                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition-colors text-sm">Swap</button>`;
+                    btnHtml = `<button onclick="handleSwapAction('${day}')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold transition-colors text-sm cursor-pointer">Swap</button>`;
                 }
 
                 html += `
                     <div class="${containerClass}">
                         <div class="flex-1 min-w-0">
-                            <h4 class="text-sm font-bold text-slate-200 mb-0.5">Day ${day}</h4>
+                            <div class="flex items-center gap-2 mb-0.5 flex-wrap">
+                                <h4 class="text-sm font-bold text-slate-200">Day ${day}</h4>
+                                ${zonePills}
+                            </div>
                             <p class="text-xs text-slate-400 truncate">${activityNames}</p>
                         </div>
                         ${btnHtml}
@@ -85,6 +96,10 @@ function renderSwapDaysList() {
         }
 
 async function handleSwapAction(dayStr) {
+            const clickedWorkouts = activePhaseWorkouts ? activePhaseWorkouts.filter(w => w.sequenceOrder == dayStr) : [];
+            if (clickedWorkouts.length > 0 && clickedWorkouts.every(w => w.completed)) {
+                return;
+            }
             if (swapSelectedDay === dayStr) {
                 // Deselect
                 swapSelectedDay = null;

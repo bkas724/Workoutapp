@@ -17,9 +17,9 @@ YourFlow is built around four human-centered product pillars designed to support
 * **The Challenge**: Individuals with ADHD or busy, fragmented schedules frequently experience task initiation paralysis, struggle with time perception ("How long will this actually take?"), or feel overwhelmed by complex setups.
 * **The Solution**: Time expectations and required equipment are stated explicitly upfront. Initiation barriers are reduced to zero-friction entry points—including a **Big Checkmark Box** for single-click session logging—providing absolute clarity so you can jump in without hesitation or dread.
 
-### 🛡️ Pillar 3: Guilt-Free Habit Continuity (JIT Sequential Progression)
+### 🛡️ Pillar 3: Guilt-Free Habit Continuity (Sequential Flow Progression)
 * **The Challenge**: Traditional calendar-grid apps penalize missed days with red marks, broken streaks, and schedule guilt, triggering all-or-nothing thinking where a missed session leads to quitting altogether.
-* **The Solution**: The **Just-in-Time (JIT) Sequential Engine** treats your progress as a continuous line, not a rigid calendar. If life, work, or fatigue forces a pause, your training picks up cleanly at your next active step—with zero penalties, zero guilt, and zero broken streak shaming.
+* **The Solution**: YourFlow organizes training into a clean four-level hierarchy—**Goal → Phase → Flow → Activity**—treating your **Flow** (7 activities at a time) as a continuous line rather than a rigid calendar. If life, work, or fatigue forces a pause, your training picks up cleanly at your next **Activity**—with zero penalties, zero guilt, and zero broken streak shaming.
 
 ### 🌿 Pillar 4: Holistic & Empathetic Daily Support
 * **The Challenge**: Standard training plans treat workout execution in isolation, ignoring an athlete's daily recovery state, fueling needs, or physical fatigue signals.
@@ -35,7 +35,7 @@ YourFlow is built around four human-centered product pillars designed to support
    - [Training Journey & Timeline (`tab-journey`)](#32-training-journey--timeline-tab-journey)
    - [Analytics & Dynamic Pace Blueprint (`tab-analytics`)](#33-analytics--dynamic-pace-blueprint-tab-analytics)
    - [Strength & Equipment Matrix (`tab-strength`)](#34-strength--equipment-matrix-tab-strength)
-   - [Readiness Checklist (`tab-checklist`)](#35-readiness-checklist-tab-checklist)
+   - [Active Flow (`tab-checklist`)](#35-active-flow-tab-checklist)
    - [Challenge Hub & Fog of War (`tab-turkey-trot`)](#36-challenge-hub--fog-of-war-tab-turkey-trot)
 4. [Core Workflows & Operating Instructions](#4-core-workflows--operating-instructions)
    - [Logging a Workout (Quick Checkmark vs. Gatekeeper Modal)](#logging-a-workout-quick-checkmark-vs-gatekeeper-modal)
@@ -80,12 +80,13 @@ The application navigation is organized into clean visual views (tabs):
 **Goal**: Serve as your primary daily cockpit—giving you immediate clarity on today's single focus without overanalysis.
 
 * **Mindset Kick (Motivational Popup)**: A floating mindset banner delivering punchy, funny, anti-excuse sayings (e.g., *"You can suck, but you can't skip."*, *"I wonder what would happen if you worked out today."*). Automatically surfaces once per week using a non-repeating shuffle rotation, equipped with a 🎲 roll button to cycle sayings on demand and a 1-tap dismiss.
-* **Up-Next Action Card**: Displays the immediate workout queued by the JIT engine, highlighting target pace, exact duration, workout type, movement prep tips, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and pre-run notes.
-* **Big Checkmark Box (Quick Complete)**: A single-click completion button located right on the action card. Because the card header provides full prescriptive context upfront, clicking this box logs the workout using the coach's target default metrics instantly with **zero typing** and zero friction.
-* **Ephemeral Weight Check-in (ADHD Guilt-Free Prompt)**: When weight hasn't been logged in over 2 days, a gentle check-in prompt appears on launch with a polite 9-second window. If untouched, it gracefully dissolves into the background without lingering visual debt or guilt, while remaining available in the **Analytics** tab anytime on demand.
-* **Daily Fuel & Health Insights Card**: Provides seamless, edge-to-edge daily recovery guidance—including movement preparation cues, hydration targets, and effort-matched nutrition strategies (Rest, Light, or Hard day meals) rendered with clean, high-contrast color badges and borderless layouts that eliminate visual friction and decision fatigue.
+* **Today's Activity Card**: Displays the immediate activity queued by your active **Flow**, highlighting target pace, exact duration, Zone badge, a clear **`Start Cockpit`** (or **`Recovery Day`** on Rest Days) pill, an inline clickable **`Prep:`** teaser strip, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and a **Quick Adjust Footer Bar** (`Swap / Modify`, `Take Recovery Day` / `Pull Next Workout`, and `+ Add Activity`).
+* **Smart Recovery Day Continuity**: Explicit Recovery Days clearly indicate a rest/recovery day. If 2+ calendar days elapse since your last logged activity and your next scheduled slot is an uncompleted Recovery Day, the engine silently marks that Recovery Day complete and opens Home directly on your next active workout. Even if you mark a Recovery Day today and later feel good to train, a 1-tap **`Feeling fresh? Start Next Workout Today`** button unlocks the next session without penalties.
+* **Big Checkmark Box (Quick Complete)**: A single-click completion button located right on the action card. Because the card header provides full prescriptive context upfront, clicking this box logs the workout using the coach's target default metrics and appropriate inferred Effort Zone (`targetRPE` / workout-type zone) instantly with **zero typing** and zero friction.
+* **Ephemeral Weight Check-in & 1-Banner Launch Budget**: Launch banners follow a strict 1-Banner Launch Budget priority (Race Week > Weight Check-in > Weekly Mindset Kick) so alerts never stack. When enabled and >2 days since your last log, the weight check-in dissolves gently after 9 seconds without guilt.
+* **Daily Fuel & Health Insights Card**: Located solely on Home (removed duplicate from Analytics) to provide seamless movement preparation cues, hydration targets, and nutrition strategies (`Rest`, `Light`, `Hard`) that **automatically match today's active session intensity** with a clear `Matched` badge.
 * **Inline Gatekeeper Form & Morphing Station**: An interactive inline logging drawer for entering precise custom paces, split times, RPE scores, heart rate, or notes. When expanded, the top action station cleanly morphs into **Submit** and **Cancel** buttons, eliminating clutter and preserving screen space. An ergonomic full-width **Submit Workout Metrics** action bar is also anchored at the bottom of the drawer for easy one-handed mobile logging.
-* **Sync Badge**: Real-time indicator displaying live connection state with the Firestore database (`Syncing`, `Synced`, `Offline`).
+* **Header Profile Menu & Quiet Sync Indicator**: Edit Profile, App Tour, and Sign Out live inside a single top-right Profile Menu (`fa-user-gear`), while the Sync Badge stays hidden when healthy and only surfaces for `Syncing...`, `Offline`, `Timeout`, `Error`, or `Onboarding`. Home title and motivation subtitles are clean read-only headers.
 
 ### 3.2 Training Journey & Timeline (`tab-journey`)
 **Goal**: Provide clear, distraction-free visibility into your overall macrocycle progress and active stage focus without cognitive overload.
@@ -93,10 +94,11 @@ The application navigation is organized into clean visual views (tabs):
 * **Header Controls**: Quick controls including an inline **Simple View Toggle Pill** (`[☐ Simple]`) to instantly switch between concise simple stage overviews and detailed strategic descriptions without opening a modal, plus remaining horizon countdown.
 * **Proportional Phase Progression Pills Track**: Full-width visual track across the top with pill widths scaled proportionally to each phase's duration in weeks, optimized for mobile screens using phase numbers:
   * **Completed Stages**: Solid green pills with a leading checkmark (`✓ 1`).
-  * **Active Stage**: Indigo-outlined pill with an internal green progress fill measuring active phase workouts completed out of total expected phase JITs ($W \times 7$), labeled with the active stage number (`2`).
+  * **Active Stage**: Indigo-outlined pill with an internal green progress fill measuring active phase activities completed out of total expected phase activities ($W \times 7$), labeled with the active stage number (`2`).
   * **Upcoming Stages**: Clean slate outline pills labeled with stage numbers (`3`).
   * **Checkered Race Flag (🏁)**: Target flag icon at the end of the track representing race goal completion.
 * **Stage Spotlight Card**: Cleanly displays the name of the active/selected stage (e.g., *Speed Endurance & Threshold Expansion*) and its strategic focus description.
+* **Plan Focus & Your Why Card**: Inline-editable **Journey Title** and **Your Why / Motivation** fields directly on the Journey tab so athletes can refine or reinforce their personal goal statement on the fly without opening settings modals.
 
 ### 3.3 Analytics & Dynamic Pace Blueprint (`tab-analytics`)
 **Goal**: Track physiological adaptation, baseline pacing zones, and body metrics.
@@ -124,15 +126,19 @@ The application navigation is organized into clean visual views (tabs):
     1. **Game Plan**: A responsive 4-column countdown table (`Days Out` | `Activity` | `Fuel & Fluids` | `Recovery & Prep`) with inline `[Time]` pills, auto-hiding past days (with an optional toggle), a compact 3-chip Fueling Guardrails strip, and the **Race-Morning Hour-by-Hour** timeline directly beneath.
     2. **Gear & Pack**: Weather-matched dressing rule headline plus interactive persistent checkboxes.
     3. **Course & Pacing**: Upload a course **`.gpx`** file (recommended — computes exact elevation gain/loss via GPX or DEM lookup, grade, sharp turns, compass wind-exposure headings, and renders an interactive elevation chart) or a map screenshot fallback. Pacing automatically adapts to **Terrain-Based Pacing** on hilly/rolling courses, **Execution Phase Pacing** (4–5 fueling & rhythm blocks) on flat Half/Full Marathons (`> 8 mi`), or **Mile-by-Mile Splits** on flat 5K–10K races. Race-morning weather cards adapt to your distance (`Start / +30m / +1h` for 5K–10K, expanding through `+3h` / `+4h` for Half/Full Marathons).
-  * **Living Playbook Refinement**: Ask Coach questions or upload an image at the bottom of the Hub to update individual playbook sections in place (with `"New"` tab pills and optional 1-tap workout syncing to Today's Flow)—no messy scrolling chat logs.
+  * **Living Playbook Refinement**: Ask Coach questions or upload an image at the bottom of the Hub to update individual playbook sections in place (with `"New"` tab pills and optional 1-tap activity syncing to your Active Flow)—no messy scrolling chat logs.
   * **Calendar Sync (`.ics` & Google Calendar)**: Export all Race Week milestones and Race-Morning clock steps into Apple/Google/Outlook Calendar; re-exporting after a weather update updates existing calendar appointments in place via stable `UID`s and incrementing `SEQUENCE` numbers.
 * **Race-Day Live Checklist (`tab-home`)**: On Race Day, an interactive clock-timed checklist appears directly on the Home tab—highlighting your active time-window task (`NOW`), keeping earlier unchecked tasks visible (`Still To Do`), and displaying a 1-line mile pacing cheat-sheet.
-* **End-of-Journey Graduation & 3-Path Transition**: Logging Race Day (or finishing the final block of a Health journey) launches the **Journey Graduation Summary** celebrating total workouts, mileage, active hours, JIT Consistency, consistent blocks earned, and comebacks—archived permanently to your **Past Journeys Trophy Case**—followed by 3 guilt-free next paths: **1-Week Victory Lap (Recovery Flow)**, **Start Next Quest**, or **Maintenance Flow**.
+* **Race Results, Goal Summary & Coach Race Debrief**: When Race Day arrives or passes without a logged race, Home surfaces a guilt-free **Race Results** prompt (`Log Race Results`, `Skip Race`, or `Reschedule`). The streamlined **Race Results** modal pre-fills your race distance and date (all editable for slightly long/short courses), computes live pace from your finish time (`HH:MM:SS`), and supports 1-tap **GPX/TCX Auto-Fill**—including Samsung Health `<exerciseinfo>` calibration, mile-by-mile split/elevation/HR extraction, and automatic **First-Distance Trimming** (e.g., trimming a `3.14 mi` watch recording down to your exact first `5K / 3.11 mi` with a 1-click toggle back to full GPX). Submitting stores a first-class `race` activity in history and launches the redesigned **Goal Complete Summary**:
+  * **Official Finish & 75% Guilt-Free Pace Progression Visual**: Highlights your finish time and connects your Day 1 Baseline to your Race Pace on a clean horizontal track—displaying your Goal pin only when you hit it (in gold) or finish within 75%–99% of your goal, and hiding the Goal pin cleanly below 75% so progress is celebrated without guilt.
+  * **Work Strip & Flow Consistency**: Clean 3-number work summary (`Sessions`, `Miles`, `Active Hrs`) paired with the **Flow Consistency** visual tracking 85%+ Strong Flows, steady Flows, pauses, and Race Day.
+  * **Race Breakdown & On-Demand Coach Debrief**: Displays visual mile split bars (pace, net elevation, avg HR), pacing strategy (`Negative Split`, `Even Pacing`, `Fast Start`), and automatic race-time weather from Open-Meteo (using GPX start coordinates/time or your race zip code). Click **`Analyze My Race`** on demand for positive, data-backed strengths and constructive coaching takeaways—saved permanently to your Trophy Case and passed to the AI Coach when you click **`Start Next Goal`**.
+  * **3 Guilt-Free Next Paths**: Choose a dynamic **Victory Lap (`1w` | `2w` | `3w`)** recovery Flow, **`Start Next Goal`** (pre-filled with your updated fitness and Coach Debrief), or **`Maintenance Flow`**.
 
-### 3.5 Readiness Checklist (`tab-checklist`)
-**Goal**: Pre-run gear, hydration, and safety verification.
+### 3.5 Active Flow (`tab-checklist`)
+**Goal**: View and customize every activity in your current 7-activity Flow without rigid calendar lock-in.
 
-* **Pre-Run Checklist**: Interactive checklist items (Hydration status, shoe wear check, reflective gear, warm-up mobility routine) to ensure safety and preparation before key sessions.
+* **Sequential Flow List**: Check off completed activities at your own pace, add a secondary activity, pull an upcoming activity to Today's Activity, swap days, regenerate your Flow, or trigger an emergency adaptation.
 
 ### 3.6 Challenge Hub & Fog of War (`tab-turkey-trot`)
 **Goal**: Engage in head-to-head milestone quests and friendly athletic rivalries.
@@ -154,7 +160,7 @@ You can log your active workout on the **Dashboard View (`tab-home`)** using one
 If you followed the coach's recommendation pretty closely:
 1. Locate the **Up-Next Action Card**.
 2. Click the **Big Checkmark Box (`✓`)** directly on the card.
-3. The session is logged instantly using the coach's target default distance and duration with **zero typing** required, advancing your JIT training sequence smoothly.
+3. The activity is logged instantly using the coach's target default distance and duration with **zero typing** required, advancing your active Flow smoothly.
 
 #### Method B: Detailed Gatekeeper Modal
 If you ran a custom pace, want to record precise interval split times, adjust RPE, or add notes:
@@ -208,17 +214,16 @@ For workouts designated with interval repetitions (e.g., *3 x 5 mins* tempo or *
 4. The **Dynamic Pace Blueprint** immediately updates all calculated training zones (Easy, Tempo, Interval) across the application.
 
 ### Importing GPX Activity Files
-1. Open the workout logging modal.
-2. Drag and drop your `.gpx` activity file (from Garmin, Strava, Apple Watch, or Samsung Health) into the GPX Upload Dropzone.
-3. The GPX parser automatically extracts total distance, total elapsed time, average pace, and elevation gain, populating the input fields.
+1. Open the Gatekeeper logging drawer (`Log`) on any non-rest running or cardio workout card (easy, tempo, intervals, or long runs).
+2. Click **Upload Run Data (GPX/TCX)** to import your `.gpx`, `.tcx`, `.json`, or `.txt` file.
+3. The parser extracts total distance, elapsed duration, average pace, and average heart rate, automatically populating the workout's form inputs for one-click submission.
 
 ### Swapping, Reordering, and Rest Days
-1. Navigate to **Training Journey (`tab-journey`)**.
-2. Click **Swap / Reorder** on an upcoming workout block.
-3. Choose to:
-   * **Swap Positions**: Exchange order between two upcoming sessions in the active phase.
-   * **Insert Rest Day**: Shift the sequence forward by inserting an adaptive recovery day.
-   * **AI Restructure**: Request an AI Autopilot recalculation if schedule or fatigue dictates a phase adjustment.
+1. Open **Active Flow (`tab-checklist`)** or use the **Quick Adjust Footer Bar** on Home's Today's Activity card:
+   * **`Do Today`**: Pull any upcoming workout from later in the block straight into Today's Up-Next slot.
+   * **`Take Recovery Day`**: Swap Today's workout with the next Recovery Day (or shift uncompleted workouts +1 and insert a Recovery Day if none remains in the block).
+   * **`Swap / Modify`**: Open the unified schedule modal to reorder across dynamic block bounds (`minDay..maxDay`). Completed days are locked (`✓ Done`), empty hole days and illegal `Rest + Workout` stacks are automatically prevented, and placing two Z-4+ hard efforts back-to-back triggers an inline **Recovery heads-up** warning.
+   * **AI Modify**: Request an instant single-session replacement (`modifySingleWorkout`) tailored to soreness, time limits, or weather.
 
 ### Weight Tracking & Trend Analysis
 1. Navigate to **Analytics (`tab-analytics`)**.
@@ -230,7 +235,7 @@ For workouts designated with interval repetitions (e.g., *3 x 5 mins* tempo or *
 
 ## 5. Glossary & Technical Definitions
 
-* **JIT (Just-in-Time) Phase Engine**: Architecture that serves workouts sequentially as you complete them, eliminating rigid calendar dates and scheduling guilt.
+* **Goal → Phase → Flow → Activity**: YourFlow's four-tier hierarchy. A **Goal** is your overarching target; a **Phase** is a multi-week training stage; a **Flow** is your rolling 7-activity queue served sequentially without calendar dates (powered by the underlying Just-in-Time engine); and an **Activity** is one individual run, strength session, or recovery day.
 * **Big Checkmark Box (Quick Complete)**: Zero-friction single-click button on the Up-Next Card that auto-fills target defaults when you follow the coach's recommendation pretty closely.
 * **Up-Next Cockpit**: Distilled daily dashboard giving athletes immediate clarity on workout focus, duration, prep tips, hydration, and meal suggestions without choice overload.
 * **Gatekeeper Mechanics**: Interactive form validation enforcing complete pace data entry on speed sessions while keeping recovery runs simple.

@@ -634,6 +634,19 @@ exports.generateMacrocyclePlan = onCall({
         timelineInstruction = "a STRICT 12-week foundational timeline consisting of exactly three 4-week macrocycles";
     }
 
+    const prevCtx = profile?.previousGoalContext || null;
+    const prevGoalSection = prevCtx ? `
+PREVIOUS GOAL & RACE DEBRIEF CONTEXT (Carry forward into this new Goal):
+- Prior Goal: ${prevCtx.journeyTitle || 'Previous Goal'}${prevCtx.raceDistanceLabel ? ` (${prevCtx.raceDistanceLabel})` : ''}
+${prevCtx.baselinePace && prevCtx.endingPace ? `- Demonstrated Progression: ${prevCtx.baselinePace}/mi -> ${prevCtx.endingPace}/mi${prevCtx.raceFinishTime ? ` (Official Finish: ${prevCtx.raceFinishTime})` : ''}` : ''}
+${prevCtx.weatherSummary ? `- Race-Day Conditions: ${prevCtx.weatherSummary}` : ''}
+${prevCtx.debriefHeadline ? `- Coach Debrief Headline: ${prevCtx.debriefHeadline}` : ''}
+${Array.isArray(prevCtx.forNextTime) && prevCtx.forNextTime.length > 0 ? `- Constructive Takeaways to Address:\n${prevCtx.forNextTime.map(t => `  * ${t}`).join('\n')}` : ''}
+${prevCtx.nextGoalFocus ? `- Primary Coaching Directive for This Goal: ${prevCtx.nextGoalFocus}` : ''}
+${prevCtx.raceMemory ? `- Athlete's Race Reflection: "${prevCtx.raceMemory}"` : ''}
+Use this proven fitness and these specific race takeaways to shape the Stages below (for example: address pacing discipline, hill durability, or aerobic fade if noted above).
+` : '';
+
     const prompt = `You are an elite training coach AI.
 The user provides their details:
 - Age: ${profile?.age || 'Unknown'}, Weight: ${profile?.weight || 'Unknown'} lbs, Sex: ${profile?.sex || 'Unknown'}
@@ -644,13 +657,14 @@ The user provides their details:
 - Deep Motivation (Why?): ${profile?.whyMotivation || 'None'}
 ${profile?.primaryGoal === 'race' ? `- Target Distance: ${profile?.dynamicGoalData?.targetDistance || 'N/A'}\n- Target Date: ${profile?.dynamicGoalData?.targetDate || 'N/A'}` : ''}
 ${profile?.primaryGoal === 'recovery' ? `- Nature of Break: ${profile?.dynamicGoalData?.natureOfBreak || 'N/A'}\n- Current Phase: ${profile?.dynamicGoalData?.currentPhase || 'N/A'}` : ''}
+${prevGoalSection}
 
 Based on their goal, fitness level, and ${timelineInstruction}, design a high-level Macrocycle training plan.
 CRITICAL MULTI-PHASE REQUIREMENT: You MUST divide the athlete's ${timelineInstruction} into 3 to 4 logical, sequential training phases (e.g. Phase 1: Base Building, Phase 2: Speed Endurance & Threshold, Phase 3: Peak Capacity, Phase 4: Race Taper). DO NOT return only 1 single phase for a multi-week/month goal. The sum of 'expectedDurationWeeks' across all generated phases MUST equal the total timeline weeks.
 
 Additionally, generate two arrays for the user to guide their mindset and behavior:
 1. "processGoals": Array of 2-3 behavioral, process-oriented daily/weekly targets tailored to their weight, available days, and equipment. For beginners getting healthy, this is their north star. (e.g. "Complete 3 intentional movement sessions every week", "Hit 7000 steps on off days", "Keep calories under 2400 to support safe weight loss").
-2. "letsBeReal": Array of up to 5 blunt, no-nonsense rules for success. CRITICAL INSTRUCTION: You MUST align these with the Just-In-Time (JIT) mentality and the core philosophy: "You can suck, but you can't skip." Meaning, encourage them to modify or shorten a workout if they are busy/tired, but doing zero is unacceptable. The language should be encouraging but firm and real.
+2. "letsBeReal": Array of up to 5 blunt, no-nonsense rules for success. CRITICAL INSTRUCTION: You MUST align these with the flexible Flow mentality (no calendar guilt—complete activities one by one at your own pace, never call it "JIT") and the core philosophy: "You can suck, but you can't skip." Meaning, encourage them to modify or shorten an activity if they are busy/tired, but doing zero is unacceptable. The language should be encouraging but firm and real.
 
 Return ONLY a valid JSON object exactly matching this structure without any markdown wrappers or text:
 {
@@ -1624,5 +1638,110 @@ Return ONLY valid JSON matching this exact structure:
     } catch (error) {
         console.error("refineRaceWeekPlaybook error:", error);
         throw new HttpsError("internal", "Failed to refine Race Week Playbook.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// POST-RACE ANALYZER & COACH DEBRIEF (On-Demand Gemini Coaching Review)
+// -----------------------------------------------------------------------------
+exports.analyzeRacePerformance = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 60
+}, async (request) => {
+    const {
+        profile = {},
+        raceResult = {},
+        splits = [],
+        pacingSummary = null,
+        weather = null,
+        raceNotes = null,
+        feelingChip = null
+    } = request.data || {};
+
+    if (!raceResult || (!raceResult.finishTimeFormatted && !raceResult.pace)) {
+        throw new HttpsError("invalid-argument", "Race result time or pace is required for analysis.");
+    }
+
+    const splitsText = Array.isArray(splits) && splits.length > 0
+        ? splits.map(s => {
+            const elePart = typeof s.netElevationFt === 'number'
+                ? `${s.netElevationFt >= 0 ? '+' : ''}${s.netElevationFt}ft net${s.elevationGainFt ? ` (+${s.elevationGainFt}ft climb)` : ''}`
+                : 'flat/unknown';
+            const hrPart = s.avgHeartRate ? `${s.avgHeartRate} bpm avg` : 'no HR';
+            return `  - ${s.label || `Mile ${s.mile}`}: ${s.pace}/mi (${elePart}, ${hrPart})`;
+        }).join('\n')
+        : '  (No mile-by-mile GPX splits provided — analyze overall finish time, pace, effort, and conditions.)';
+
+    const pacingText = pacingSummary
+        ? `Strategy: ${pacingSummary.strategyLabel} (1st half ${pacingSummary.firstHalfPace}/mi vs 2nd half ${pacingSummary.secondHalfPace}/mi, diff ${pacingSummary.splitDiffSec >= 0 ? '+' : ''}${pacingSummary.splitDiffSec}s/mi${pacingSummary.hrDriftBpm !== null && pacingSummary.hrDriftBpm !== undefined ? `, HR drift ${pacingSummary.hrDriftBpm >= 0 ? '+' : ''}${pacingSummary.hrDriftBpm} bpm` : ''})`
+        : 'Not available';
+
+    const weatherText = weather && weather.summaryText
+        ? `${weather.summaryText}${weather.locationLabel ? ` (${weather.locationLabel})` : ''}`
+        : 'Not available';
+
+    const abilityPace = profile.preRaceEstimated5k || profile.currentEstimated5k || profile.baseline5k || 'Unknown';
+
+    const prompt = `You are a sharp, supportive, grounded running coach conducting a post-race debrief for an athlete who just finished their Goal.
+Write like a real human coach — direct, specific, encouraging, and honest. NO AI cliches, NO generic cheerleading ("Amazing job pushing your limits!"), NO fluff.
+
+ATHLETE & GOAL CONTEXT:
+- Goal Title: ${profile.journeyTitle || 'Race Goal'}
+- Age: ${profile.age || 'Unknown'} | Sex: ${profile.sex || 'Unknown'}
+- Day 1 Baseline Pace: ${profile.baseline5k || 'Unknown'} /mi
+- Pre-Race Demonstrated 5K Ability Estimate (PRIMARY BENCHMARK): ${abilityPace} /mi
+- Official Race: ${raceResult.raceDistanceLabel || '5K'} (${raceResult.distanceMiles || 'N/A'} mi) on ${raceResult.dateExecuted || 'Race Day'}
+- Official Finish Time: ${raceResult.finishTimeFormatted || 'N/A'} | Avg Race Pace: ${raceResult.pace || 'N/A'} /mi
+- Avg HR: ${raceResult.avgHeartRate || 'N/A'} bpm | Max HR: ${raceResult.maxHeartRate || 'N/A'} bpm | Avg Cadence: ${raceResult.avgCadence || 'N/A'} spm
+- Course Elevation: ${raceResult.elevationGain != null ? `+${Math.round(raceResult.elevationGain)} ft gain` : 'Unknown'}${raceResult.elevationLoss != null ? ` / -${Math.round(raceResult.elevationLoss)} ft loss` : ''}
+- Race-Time Weather: ${weatherText}
+- Athlete Feeling: ${feelingChip || 'Not specified'}
+- Athlete Notes: ${raceNotes || 'None'}
+
+MILE-BY-MILE SPLITS:
+${splitsText}
+
+PACING & DRIFT SUMMARY:
+${pacingText}
+
+CRITICAL COACHING GUARDRAILS:
+1. BENCHMARK ANCHOR: Judge race execution strictly against the athlete's Pre-Race Demonstrated 5K Ability Estimate (${abilityPace}/mi) and Day 1 Baseline (${profile.baseline5k || 'Unknown'}/mi). NEVER judge splits against an unreached aspirational goal pace.
+2. TERRAIN & WEATHER REALISM: Always account for grade (+elevation gain) and weather (rain, headwind, cold, humidity) before judging any split pace. A mile with a steep climb (e.g. +50 ft or more) into wind or rain SHOULD be slower than flat average pace — that is smart effort management, not a pacing mistake.
+3. INTERNAL CONSISTENCY (MANDATORY): "wentWell" and "forNextTime" MUST NEVER contradict each other. If you praise controlled effort, patience, or grit on a specific mile (such as an uphill Mile 1 or fighting weather) in "wentWell", do NOT criticize that same mile for being slower in "forNextTime". Make "forNextTime" focus on distinct, realistic opportunities (e.g., targeted hill-strength or short hill strides to run climbs even more efficiently, warm-up/layering in cold rain, cadence turnover, or next-stage aerobic threshold work).
+
+INSTRUCTIONS:
+1. "headline": 1 crisp, human sentence summarizing the race execution (grounded in their actual pace vs. pre-race ability, terrain, or weather).
+2. "wentWell": Array of 2 to 3 concise, concrete strengths (each <= 145 chars). Reference exact numbers from the data above (specific miles, elevation held, HR control, baseline/ability improvement, or weather grit).
+3. "forNextTime": Array of 1 to 2 constructive, actionable coaching takeaways for their next Goal (each <= 150 chars) that do NOT contradict "wentWell". Stay honest, practical, guilt-free, and motivating.
+4. "weatherImpact": 1 short, plain-English phrase summarizing how the weather affected performance (or null if weather was unavailable).
+5. "nextGoalFocus": 1 concise coaching directive (<= 160 chars) that will be passed to the training planner when they start their next Goal.
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "headline": "String",
+  "wentWell": ["String"],
+  "forNextTime": ["String"],
+  "weatherImpact": "String or null",
+  "nextGoalFocus": "String"
+}`;
+
+    try {
+        const result = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
+        return {
+            headline: result.headline || "Strong race execution — solid foundation to build on for your next Goal.",
+            wentWell: Array.isArray(result.wentWell) ? result.wentWell.slice(0, 3) : [],
+            forNextTime: Array.isArray(result.forNextTime) ? result.forNextTime.slice(0, 2) : [],
+            weatherImpact: result.weatherImpact || null,
+            nextGoalFocus: result.nextGoalFocus || null,
+            analyzedAt: new Date().toISOString()
+        };
+    } catch (error) {
+        console.error("analyzeRacePerformance error:", error);
+        throw new HttpsError("internal", "Could not analyze race performance right now.", error.message);
     }
 });

@@ -281,8 +281,8 @@
             {
                 targetId: 'next-activity-focus',
                 tab: 'home',
-                title: '3. Up Next (Daily JIT Task)',
-                desc: 'This is your primary Daily Focus Card! It shows today\'s workout, preparation notes and a preview of tomorrow when the daily activities are complete.'
+                title: '3. Today\'s Activity',
+                desc: 'This is your daily focus card! It shows your next activity in your Flow, preparation notes, and a preview of what\'s up next once you finish.'
             },
             {
                 targetId: 'focus-action-controls',
@@ -305,8 +305,8 @@
             {
                 targetId: 'nav-btn-checklist',
                 tab: 'checklist',
-                title: '7. JIT Checklist Tab',
-                desc: 'Your full workout sequence! Check off completed activities, swap training days around, or request an adaptive plan update.'
+                title: '7. Active Flow Tab',
+                desc: 'Your full 7-activity Flow! Check off completed activities at your own pace, swap days around, or ask Coach to adapt your Flow.'
             },
             {
                 targetId: 'nav-btn-strength',

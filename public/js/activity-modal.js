@@ -289,7 +289,16 @@
             try {
                 closeAddActivityModal();
                 const userDocRef = db.collection("users").doc(userId);
-                await userDocRef.collection("active_phase").doc(newWorkout.id).set(newWorkout);
+                const activeJourneyId = (typeof userProfileData !== 'undefined' && userProfileData && userProfileData.currentJourneyId) ? userProfileData.currentJourneyId : null;
+                const activeBlockId = (typeof activePhaseWorkouts !== 'undefined' && Array.isArray(activePhaseWorkouts))
+                    ? (activePhaseWorkouts.find(w => w.blockId)?.blockId || null)
+                    : null;
+                const payload = {
+                    ...newWorkout,
+                    ...(activeJourneyId && !newWorkout.journeyId ? { journeyId: activeJourneyId } : {}),
+                    ...(activeBlockId && !newWorkout.blockId ? { blockId: activeBlockId } : {})
+                };
+                await userDocRef.collection("active_phase").doc(payload.id).set(payload);
             } catch (err) {
                 console.error("Error saving secondary workout:", err);
                 alert("Failed to save workout.");

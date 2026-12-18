@@ -149,7 +149,9 @@ function scoreCompletedWorkoutBlocks(allCompleted) {
                     expectedLength: blk.expectedLength,
                     diffDays,
                     score,
-                    truncated: blk.truncated
+                    truncated: blk.truncated,
+                    startDateStr: chunk[0].dateExecuted || null,
+                    endDateStr: chunk[chunk.length - 1].dateExecuted || null
                 });
 
                 prevEndDate = endDate;
@@ -196,10 +198,25 @@ function calculateJourneyAccomplishmentStats(historyWorkouts, activeWorkouts, pr
             if (Array.isArray(activeWorkouts)) activeWorkouts.forEach(addIfDone);
 
             let allCompleted = Array.from(mergedMap.values());
-            if (profile && profile.journeyStartDate) {
-                const startMs = parseLocalDate(profile.journeyStartDate).getTime() - (24 * 60 * 60 * 1000);
-                const inJourney = allCompleted.filter(w => !w.dateExecuted || parseLocalDate(w.dateExecuted).getTime() >= startMs);
-                if (inJourney.length > 0) allCompleted = inJourney;
+            if (profile) {
+                const curJourneyId = profile.currentJourneyId || null;
+                const startMs = profile.journeyStartDate
+                    ? (parseLocalDate(profile.journeyStartDate).getTime() - (24 * 60 * 60 * 1000))
+                    : null;
+                if (curJourneyId || startMs !== null) {
+                    const inJourney = allCompleted.filter(w => {
+                        if (curJourneyId && w.journeyId) {
+                            return w.journeyId === curJourneyId;
+                        }
+                        if (startMs !== null) {
+                            return !w.dateExecuted || parseLocalDate(w.dateExecuted).getTime() >= startMs;
+                        }
+                        return true;
+                    });
+                    if (inJourney.length > 0 || curJourneyId) {
+                        allCompleted = inJourney;
+                    }
+                }
             }
 
             allCompleted.sort((a, b) => {
@@ -214,14 +231,18 @@ function calculateJourneyAccomplishmentStats(historyWorkouts, activeWorkouts, pr
             let totalMiles = 0;
             let totalMinutes = 0;
 
-            const runTypes = ['run', 'easy', 'fast', 'long', 'tempo', 'interval', 'base', 'aerobic'];
+            const runTypes = ['run', 'easy', 'fast', 'long', 'tempo', 'interval', 'base', 'aerobic', 'race'];
+            let loggedRaceWorkout = null;
             allCompleted.forEach(w => {
                 const t = (w.type || w.actualActivityType || '').toLowerCase();
+                if (w.isRaceDay || t === 'race' || (w.actualActivityType || '').toLowerCase() === 'race') {
+                    loggedRaceWorkout = w;
+                }
                 if (t === 'strength') {
                     strengthCount++;
                 } else if (t === 'rest' || t === 'recovery' || t === 'walk') {
                     recoveryCount++;
-                } else if (runTypes.includes(t) || w.workoutCategory === 'continuous_run' || w.workoutCategory === 'intervals') {
+                } else if (runTypes.includes(t) || w.workoutCategory === 'continuous_run' || w.workoutCategory === 'intervals' || w.workoutCategory === 'race') {
                     runCount++;
                 } else {
                     recoveryCount++;
@@ -257,10 +278,61 @@ function calculateJourneyAccomplishmentStats(historyWorkouts, activeWorkouts, pr
             const scoredBlocks = scoreCompletedWorkoutBlocks(datedCompleted);
             const totalBlocksCount = scoredBlocks.length;
             const consistentBlocksCount = scoredBlocks.filter(b => b.score >= 80).length;
+            const strongBlocks85Count = scoredBlocks.filter(b => b.score >= 85).length;
             const flowStateBlocksCount = scoredBlocks.filter(b => b.score >= 90).length;
             const avgConsistency = totalBlocksCount > 0
                 ? Math.round(scoredBlocks.reduce((sum, b) => sum + b.score, 0) / totalBlocksCount)
                 : 100;
+
+            // Build subtle JIT Rhythm Timeline items (strong green JITs, steady teal JITs, gentle slate pause spacers, and optional Race tile)
+            const jitTimelineItems = [];
+            const fmtShort = (dStr) => {
+                if (!dStr) return '';
+                const dObj = parseLocalDate(dStr);
+                return dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            };
+
+            scoredBlocks.forEach((blk, idx) => {
+                if (idx > 0 && scoredBlocks[idx - 1].endDateStr && blk.startDateStr) {
+                    const prevEndMs = parseLocalDate(scoredBlocks[idx - 1].endDateStr).getTime();
+                    const curStartMs = parseLocalDate(blk.startDateStr).getTime();
+                    const pauseDays = Math.round((curStartMs - prevEndMs) / (1000 * 60 * 60 * 24));
+                    if (pauseDays >= 5) {
+                        jitTimelineItems.push({
+                            kind: 'pause',
+                            days: pauseDays,
+                            tooltip: `${pauseDays}-day life pause`
+                        });
+                    }
+                }
+                const rangeStr = blk.startDateStr && blk.endDateStr
+                    ? `${fmtShort(blk.startDateStr)} – ${fmtShort(blk.endDateStr)}`
+                    : `Flow #${idx + 1}`;
+                jitTimelineItems.push({
+                    kind: 'jit',
+                    index: idx + 1,
+                    score: blk.score,
+                    workoutCount: blk.workoutCount,
+                    tier: blk.score >= 85 ? 'strong' : 'steady',
+                    tooltip: `Flow #${idx + 1} (${rangeStr}) • ${blk.score}% rhythm • ${blk.workoutCount} activities`
+                });
+            });
+
+            if (loggedRaceWorkout) {
+                jitTimelineItems.push({
+                    kind: 'race',
+                    tooltip: `${loggedRaceWorkout.workoutTitle || 'Race Day'} (${fmtShort(loggedRaceWorkout.dateExecuted)})`
+                });
+            }
+
+            let journeyStartMonth = '';
+            let journeyEndMonth = '';
+            if (datedCompleted.length > 0) {
+                const firstD = parseLocalDate(datedCompleted[0].dateExecuted);
+                const lastD = parseLocalDate(datedCompleted[datedCompleted.length - 1].dateExecuted);
+                journeyStartMonth = firstD.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                journeyEndMonth = lastD.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+            }
 
             return {
                 totalWorkouts: allCompleted.length,
@@ -271,9 +343,14 @@ function calculateJourneyAccomplishmentStats(historyWorkouts, activeWorkouts, pr
                 totalMinutes: Math.round(totalMinutes),
                 avgConsistency,
                 consistentBlocksCount,
+                strongBlocks85Count,
                 flowStateBlocksCount,
                 totalBlocksCount,
-                comebacksCount
+                comebacksCount,
+                jitTimelineItems,
+                journeyStartMonth,
+                journeyEndMonth,
+                loggedRaceWorkout
             };
         }
         window.calculateJourneyAccomplishmentStats = calculateJourneyAccomplishmentStats;
@@ -599,7 +676,8 @@ window.renderActivityHistoryList = async function () {
 
         workouts.forEach(w => {
             const type = (w.actualActivityType || w.type || 'run').toLowerCase();
-            const isDistType = ['run', 'easy', 'long', 'tempo', 'interval', 'fast', 'walk'].some(k => type.includes(k));
+            const isRaceActivity = type === 'race' || Boolean(w.isRaceDay);
+            const isDistType = ['run', 'easy', 'long', 'tempo', 'interval', 'fast', 'walk', 'race'].some(k => type.includes(k));
             const d = w.dateExecuted ? parseLocalDate(w.dateExecuted) : (w.createdAt ? new Date(w.createdAt) : new Date());
             const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' });
 
@@ -612,9 +690,11 @@ window.renderActivityHistoryList = async function () {
             const effort = w.effortZone || w.rpeScore;
             const notes = w.userWorkoutNotes || w.userNotes || w.notes || w.workoutNotes;
 
-            const cardBorder = hasMissingData 
-                ? "border-amber-500/40 bg-slate-900/90 shadow-sm shadow-amber-500/5" 
-                : (w.completed ? "border-slate-800 bg-slate-900/60" : "border-slate-800/40 bg-slate-900/30 opacity-70");
+            const cardBorder = isRaceActivity
+                ? "border-amber-500/50 bg-amber-950/15 shadow-sm shadow-amber-500/10"
+                : (hasMissingData
+                    ? "border-amber-500/40 bg-slate-900/90 shadow-sm shadow-amber-500/5"
+                    : (w.completed ? "border-slate-800 bg-slate-900/60" : "border-slate-800/40 bg-slate-900/30 opacity-70"));
 
             const el = document.createElement('div');
             el.className = `p-3.5 rounded-2xl border flex flex-col gap-2 transition-all ${cardBorder}`;
@@ -622,7 +702,9 @@ window.renderActivityHistoryList = async function () {
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="text-xs font-black text-slate-200 shrink-0">${dateStr}</span>
-                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">${type}</span>
+                        ${isRaceActivity
+                            ? `<span class="text-[9px] font-black text-amber-300 uppercase tracking-wider bg-amber-500/20 px-2 py-0.5 rounded-md border border-amber-500/40 shrink-0">🏁 RACE</span>`
+                            : `<span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">${type}</span>`}
                         <h4 class="text-xs font-bold text-slate-300 truncate max-w-[130px] sm:max-w-[220px]" title="${w.workoutTitle || ''}">${w.workoutTitle || 'Workout'}</h4>
                     </div>
                     <button onclick="openEditWorkoutModal('${w.id}')" class="px-2.5 py-1 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 hover:text-white border border-indigo-500/40 text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1 shrink-0 active:scale-95">

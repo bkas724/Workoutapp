@@ -65,6 +65,15 @@ function syncRaceWeekNavAndBanners() {
             }
             entryBanner.classList.remove('hidden');
             entryBanner.classList.add('flex');
+
+            // 1-Banner Launch Budget: hide secondary Home banners while Race Week entry is active
+            const weightBanner = document.getElementById('home-weight-reminder-banner');
+            if (weightBanner) {
+                weightBanner.classList.add('hidden');
+                weightBanner.classList.remove('flex', 'block');
+            }
+            const motivContainer = document.getElementById('motivation-block-container');
+            if (motivContainer) motivContainer.style.display = 'none';
         } else {
             entryBanner.classList.add('hidden');
             entryBanner.classList.remove('flex');
@@ -570,7 +579,7 @@ window.applyProposedRaceWeekWorkoutUpdates = async function () {
         if (count > 0) await batch.commit();
         window.lastProposedWorkoutUpdates = [];
         renderRaceWeekHub();
-        alert(`Updated ${count} Race Week ${count === 1 ? 'workout' : 'workouts'} in Today's Flow!`);
+        alert(`Updated ${count} Race Week ${count === 1 ? 'activity' : 'activities'} in your Active Flow!`);
     } catch (err) {
         console.error('Workout sync error:', err);
         alert('Could not apply workout updates: ' + err.message);
@@ -1111,9 +1120,9 @@ function renderRaceWeekHub() {
 
             ${Array.isArray(window.lastProposedWorkoutUpdates) && window.lastProposedWorkoutUpdates.length > 0 ? `
             <div class="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <span class="text-emerald-200 font-semibold"><i class="fa-solid fa-arrows-rotate mr-1.5 text-emerald-400"></i>Coach suggested ${window.lastProposedWorkoutUpdates.length} schedule tweak(s) for Today's Flow.</span>
+                <span class="text-emerald-200 font-semibold"><i class="fa-solid fa-arrows-rotate mr-1.5 text-emerald-400"></i>Coach suggested ${window.lastProposedWorkoutUpdates.length} schedule tweak(s) for your Active Flow.</span>
                 <button onclick="applyProposedRaceWeekWorkoutUpdates()" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer shrink-0">
-                    Apply to Today's Flow
+                    Apply to Active Flow
                 </button>
             </div>` : ''}
 

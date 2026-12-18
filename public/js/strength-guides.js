@@ -28,7 +28,7 @@ function renderStrengthGuides(guides) {
 
             if (!guides || guides.length === 0) {
                 tabsDiv.classList.add('hidden');
-                contentDiv.innerHTML = '<p class="text-xs text-slate-500 italic mt-4">No strength routines assigned for this block.</p>';
+                contentDiv.innerHTML = '<p class="text-xs text-slate-500 italic mt-4">No strength routines assigned for this Flow.</p>';
                 return;
             }
 

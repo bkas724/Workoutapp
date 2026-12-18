@@ -32,10 +32,10 @@ function buildActivePhaseHTML() {
                         <div class="w-16 h-16 rounded-full bg-indigo-500/10 flex items-center justify-center mb-2">
                             <i class="fa-solid fa-flag-checkered text-2xl text-indigo-400"></i>
                         </div>
-                        <h3 class="text-white font-bold text-lg">Phase Complete</h3>
-                        <p class="text-slate-400 text-sm max-w-sm">You have no active workouts. Generate your next phase to continue your journey.</p>
+                        <h3 class="text-white font-bold text-lg">Flow Complete</h3>
+                        <p class="text-slate-400 text-sm max-w-sm">You have no active activities. Generate your next Flow to keep moving toward your goal.</p>
                         <button onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="mt-2 bg-indigo-500 hover:bg-indigo-400 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-[0_0_20px_rgba(99,102,241,0.2)]">
-                            <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Generate Next Phase
+                            <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Generate Next Flow
                         </button>
                     </div>
                 `;
@@ -80,6 +80,8 @@ function buildActivePhaseHTML() {
     });
 
     const sortedDays = Object.keys(groupedWorkouts).sort((a, b) => Number(a) - Number(b));
+    const sortedIncomplete = [...activePhaseWorkouts].sort((a, b) => (Number(a.sequenceOrder) || 1) - (Number(b.sequenceOrder) || 1));
+    const currentTodaySeq = sortedIncomplete.find(w => !w.completed)?.sequenceOrder || null;
 
     sortedDays.forEach(day => {
         const dayWorkouts = groupedWorkouts[day];
@@ -93,11 +95,13 @@ function buildActivePhaseHTML() {
 
         const hasRest = dayWorkouts.some(w => w.type === 'rest');
         const canAddSecondary = dayWorkouts.length === 1 && !hasRest;
+        const isTodayDay = currentTodaySeq !== null && Number(day) === Number(currentTodaySeq);
 
         let dayHTML = `<div class="mb-6 border-b border-slate-800/60 pb-5 last:border-b-0 last:pb-0">`;
         dayHTML += `
-                <div class="flex items-center gap-3 mb-3">
+                <div class="flex items-center gap-3 mb-3 flex-wrap">
                     <h3 class="text-xs font-black text-slate-300 uppercase tracking-widest bg-slate-800/60 px-2.5 py-1 rounded-lg border border-slate-700/50">Day ${day}</h3>
+                    ${isTodayDay ? `<span class="text-[9px] font-black uppercase tracking-wider text-teal-300 bg-teal-500/15 border border-teal-500/30 px-2 py-0.5 rounded-full">Up Next</span>` : ''}
                     ${canAddSecondary ? `<button onclick="openAddActivityModal(${day})" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-extrabold transition-all flex items-center gap-1 cursor-pointer shadow-sm active:scale-95" title="Add Activity to Day ${day}"><i class="fa-solid fa-plus text-[9px]"></i> activity</button>` : ''}
                 </div>`;
         dayHTML += `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">`;
@@ -107,6 +111,7 @@ function buildActivePhaseHTML() {
             const iconSVG = icons[step.type] || icons.easy;
             const cardBg = step.completed ? "bg-emerald-900/20 border-emerald-500/30" : "bg-slate-900/30 border-slate-800/55";
             const showDeleteButton = dayWorkouts.length > 1 && !step.completed;
+            const showDoTodayButton = !step.completed && currentTodaySeq !== null && Number(step.sequenceOrder) !== Number(currentTodaySeq);
 
             let plannedDist = "";
             let plannedPace = "";
@@ -154,9 +159,16 @@ function buildActivePhaseHTML() {
                                         ${step.workoutTitle}
                                     </h4>
                                     ${!step.completed ? `
-                                    <button onclick="openSwapModifyModal('${step.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 active:scale-95 border border-indigo-500/30 text-indigo-300 hover:text-white text-[10px] font-bold transition-all cursor-pointer select-none shrink-0" title="Modify or Swap Workout">
-                                        <i class="fa-solid fa-sliders text-[9px]"></i> Modify
-                                    </button>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        ${showDoTodayButton ? `
+                                        <button onclick="pullWorkoutToToday('${step.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 active:scale-95 border border-teal-500/30 text-teal-300 hover:text-white text-[10px] font-bold transition-all cursor-pointer select-none shrink-0" title="Pull this workout to Today">
+                                            <i class="fa-solid fa-bolt text-[9px]"></i> Do Today
+                                        </button>
+                                        ` : ''}
+                                        <button onclick="openSwapModifyModal('${step.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 active:scale-95 border border-indigo-500/30 text-indigo-300 hover:text-white text-[10px] font-bold transition-all cursor-pointer select-none shrink-0" title="Modify or Swap Workout">
+                                            <i class="fa-solid fa-sliders text-[9px]"></i> Modify
+                                        </button>
+                                    </div>
                                     ` : `
                                     <button onclick="openEditWorkoutModal('${step.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-slate-800/80 hover:bg-indigo-500/20 active:scale-95 border border-slate-700/60 hover:border-indigo-500/40 text-slate-400 hover:text-indigo-300 text-[10px] font-bold transition-all cursor-pointer select-none shrink-0" title="Adjust Workout Details">
                                         <i class="fa-solid fa-pen-to-square text-[9px]"></i> Edit Log
@@ -233,11 +245,190 @@ function renderNextActivityCard() {
     lastUploadedWorkoutFile = null; // Reset uploaded workout file state for a fresh card
     const container = document.getElementById('focus-content');
 
-    const d = new Date();
+    const d = typeof getAppNow === 'function' ? getAppNow() : new Date();
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     const todayLocalStr = `${year}-${month}-${day}`;
+
+    // Persistent Journey Complete Celebration State (if user dismissed Graduation Modal to decide later)
+    if (userProfileData && userProfileData.journeyStatus === 'completed') {
+        const raceInfo = typeof getStandardRaceDistanceInfo === 'function'
+            ? getStandardRaceDistanceInfo(userProfileData)
+            : { label: 'Race', defaultVictoryWeeks: 1 };
+        const defLapWks = raceInfo.defaultVictoryWeeks || 1;
+        const missingRaceLog = userProfileData.primaryGoal === 'race'
+            && typeof hasLoggedRaceForCurrentJourney === 'function'
+            && !hasLoggedRaceForCurrentJourney(userProfileData, activePhaseWorkouts);
+        if (missingRaceLog && !userProfileData.raceSkippedForCurrentJourney) {
+            container.innerHTML = `
+                <div class="p-5 md:p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/35 border border-amber-500/40 rounded-2xl shadow-xl space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/35 flex items-center justify-center text-xl shrink-0">
+                                <i class="fa-solid fa-flag-checkered"></i>
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-black uppercase tracking-widest text-amber-400">Race Results Pending</span>
+                                <h2 class="text-xl font-black text-white tracking-tight">${userProfileData.journeyTitle || 'Log Your Race'}</h2>
+                                <p class="text-xs text-slate-300 mt-0.5">Record your official ${raceInfo.label} finish time to lock in your Race Pace and unlock your Goal Summary.</p>
+                            </div>
+                        </div>
+                        <button onclick="openRaceResultsModal()" class="shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
+                            <i class="fa-solid fa-flag-checkered"></i> Log Race Results
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800/80 text-xs">
+                        <button onclick="skipRaceAndViewSummary()" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-emerald-300 hover:bg-emerald-500/10 font-bold transition-colors cursor-pointer">
+                            Skip Race
+                        </button>
+                        <button onclick="openRaceRescheduleModal()" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 font-bold transition-colors cursor-pointer">
+                            Reschedule
+                        </button>
+                    </div>
+                </div>`;
+            updateJITConsistencyBadge();
+            return;
+        }
+        container.innerHTML = `
+            <div class="p-6 bg-gradient-to-br from-emerald-950/60 via-slate-900 to-amber-950/30 border border-amber-500/40 rounded-2xl shadow-xl space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-400 flex items-center justify-center text-2xl shrink-0">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-black uppercase tracking-widest text-amber-400">Goal Accomplished</span>
+                            <h2 class="text-xl font-black text-white">${userProfileData.journeyTitle || 'Goal Complete!'}</h2>
+                            <p class="text-xs text-slate-300 mt-0.5">Take a breath and celebrate. Choose your next path whenever you're ready.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        ${missingRaceLog ? `
+                        <button onclick="openRaceResultsModal()" class="px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 font-black text-xs cursor-pointer shrink-0">
+                            <i class="fa-solid fa-flag-checkered mr-1"></i> Log Race Results
+                        </button>` : ''}
+                        <button onclick="openJourneyGraduationModal({ previewOnly: true })" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer shrink-0">
+                            <i class="fa-solid fa-award mr-1"></i> View Goal Summary
+                        </button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800/80 text-xs">
+                    <button onclick="startVictoryLapBlock(${defLapWks})" class="p-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 font-extrabold text-left cursor-pointer">
+                        <span class="block text-sm">🌿 ${defLapWks}-Week Victory Lap</span>
+                        <span class="text-[10px] text-slate-400 font-normal">Ultra-light recovery & mobility</span>
+                    </button>
+                    <button onclick="startNextQuestFromGraduation()" class="p-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 font-extrabold text-left cursor-pointer">
+                        <span class="block text-sm">🚀 Start Next Goal</span>
+                        <span class="text-[10px] text-slate-400 font-normal">Pre-filled with your new fitness</span>
+                    </button>
+                    <button onclick="enterMaintenanceFlow()" class="p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold text-left cursor-pointer">
+                        <span class="block text-sm">♾️ Maintenance Flow</span>
+                        <span class="text-[10px] text-slate-400 font-normal">Relaxed rhythm, no deadline</span>
+                    </button>
+                </div>
+            </div>`;
+        updateJITConsistencyBadge();
+        return;
+    }
+
+    const buildBlockCompleteCardHTML = (isSameDayCompletion = false) => {
+        const pendingRaceResult = typeof isPastRaceDayPendingResult === 'function'
+            && isPastRaceDayPendingResult(userProfileData, activePhaseWorkouts);
+
+        if (pendingRaceResult) {
+            const raceInfo = typeof getStandardRaceDistanceInfo === 'function'
+                ? getStandardRaceDistanceInfo(userProfileData)
+                : { label: 'Race' };
+            return `
+                <div class="${isSameDayCompletion ? 'mt-6 ' : ''}p-5 md:p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/35 border border-amber-500/40 rounded-2xl shadow-xl space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/35 flex items-center justify-center text-xl shrink-0">
+                                <i class="fa-solid fa-flag-checkered"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-black text-white tracking-tight">Race Results</h2>
+                                <p class="text-xs text-slate-300 mt-0.5">Record your ${raceInfo.label} finish to store your race and view your goal progression.</p>
+                            </div>
+                        </div>
+                        <button onclick="openRaceResultsModal()" class="shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
+                            <i class="fa-solid fa-flag-checkered"></i> Log Race Results
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-800/80 text-xs">
+                        <button onclick="skipRaceAndViewSummary()" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-emerald-300 hover:bg-emerald-500/10 font-bold transition-colors cursor-pointer">
+                            Skip Race
+                        </button>
+                        <button onclick="openRaceRescheduleModal()" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 font-bold transition-colors cursor-pointer">
+                            Reschedule
+                        </button>
+                    </div>
+                </div>`;
+        }
+
+        if (userProfileData && userProfileData.journeyStatus === 'recovery_lap') {
+            const curWk = Number(userProfileData.victoryLapCurrentWeek) || 1;
+            const totalWks = Number(userProfileData.victoryLapTotalWeeks) || 1;
+            if (curWk < totalWks) {
+                return `
+                    <div class="${isSameDayCompletion ? 'mt-6 ' : ''}p-5 md:p-6 bg-gradient-to-br from-slate-900 to-emerald-950/35 border border-emerald-500/40 rounded-2xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xl shrink-0">
+                                <i class="fa-solid fa-leaf"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-extrabold text-white tracking-tight">Victory Lap Week ${curWk} Complete! 🌿</h2>
+                                <p class="text-xs text-slate-300 mt-1">Great recovery rhythm. Ready for Week ${curWk + 1} of ${totalWks}, or jump into your next goal early.</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                            <button onclick="startNextVictoryLapWeek()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-5 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-leaf"></i> Start Week ${curWk + 1}
+                            </button>
+                            <button onclick="openJourneyGraduationModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all cursor-pointer text-xs">
+                                Finish Early
+                            </button>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        const shouldGraduate = typeof isFinalJourneyBlockComplete === 'function' && isFinalJourneyBlockComplete(userProfileData, activePhaseWorkouts);
+        if (shouldGraduate) {
+            return `
+                <div class="${isSameDayCompletion ? 'mt-6 ' : ''}flex flex-col md:flex-row items-center md:items-start justify-between w-full gap-4 p-5 md:p-6 bg-gradient-to-br from-slate-900 to-amber-950/35 border border-amber-500/40 rounded-2xl shadow-xl">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-xl shrink-0">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-extrabold text-white tracking-tight">${userProfileData?.journeyStatus === 'recovery_lap' ? 'Victory Lap Complete! 🌿' : 'Goal Complete! 🏆'}</h2>
+                            <p class="text-xs text-slate-300 mt-1">You reached the finish line! Celebrate your progression and choose what comes next.</p>
+                        </div>
+                    </div>
+                    <button onclick="openJourneyGraduationModal()" class="shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-award"></i> View Goal Summary
+                    </button>
+                </div>`;
+        }
+
+        return `
+            <div class="${isSameDayCompletion ? 'mt-6 ' : ''}flex flex-col md:flex-row items-center md:items-start justify-between w-full gap-4 p-5 md:p-6 bg-slate-900 border border-emerald-500/35 rounded-2xl shadow-xl text-emerald-400">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-extrabold text-white tracking-tight">Flow Complete! 🎉</h2>
+                        <p class="text-xs text-slate-300 mt-1">${isSameDayCompletion ? 'Great job completing today\'s activity. Your next Flow will begin <strong class="text-amber-400">Tomorrow</strong>.' : 'Great job finishing your Flow. Ask Coach for your next Flow.'}</p>
+                    </div>
+                </div>
+                <button id="gen-next-phase-btn-home" onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Next Flow
+                </button>
+            </div>`;
+    };
 
     // Find the active sequence order
     let activeSequenceOrder = null;
@@ -256,13 +447,14 @@ function renderNextActivityCard() {
         }
     }
 
-    // Lock to today's completed slate if applicable
+    // Lock to today's completed slate unless explicitly bypassed (e.g. "Start Next Workout Today" or "Do Today")
     let renderSequenceOrder = activeSequenceOrder;
-    if (lastCompletedStep && lastCompletedStep.dateExecuted === todayLocalStr) {
+    if (lastCompletedStep && lastCompletedStep.dateExecuted === todayLocalStr && !window.__yfBypassTodayRestLock) {
         if (activeSequenceOrder === null || activeSequenceOrder > lastCompletedStep.sequenceOrder) {
             renderSequenceOrder = lastCompletedStep.sequenceOrder;
         }
     }
+    window.__yfBypassTodayRestLock = false;
 
     if (renderSequenceOrder === null) {
         const completedBadgeEl = document.getElementById('todays-flow-completed-badge');
@@ -270,21 +462,7 @@ function renderNextActivityCard() {
             completedBadgeEl.classList.add('hidden');
             completedBadgeEl.classList.remove('inline-flex', 'flex');
         }
-        container.innerHTML = `
-                    <div class="flex flex-col md:flex-row items-center md:items-start justify-between w-full gap-4 p-5 bg-slate-900 border border-emerald-500/30 rounded-2xl shadow-xl text-emerald-400">
-                        <div class="flex items-center gap-4">
-                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xl shrink-0">
-                                <i class="fa-solid fa-trophy"></i>
-                            </div>
-                            <div>
-                                <h2 class="text-xl font-extrabold text-white tracking-tight">Phase Block Complete! 🎉</h2>
-                                <p class="text-xs text-slate-300 mt-1">Great job finishing your 7-day training block. Ask Coach for your next block.</p>
-                            </div>
-                        </div>
-                        <button id="gen-next-phase-btn-home" onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Next Phase
-                        </button>
-                    </div>`;
+        container.innerHTML = buildBlockCompleteCardHTML(false);
         updateJITConsistencyBadge();
         return;
     }
@@ -305,8 +483,28 @@ function renderNextActivityCard() {
         }
     }
 
-    let htmlAccumulator = `<div class="space-y-4 w-full">
-                <div class="flex flex-col gap-4 w-full">`;
+    let htmlAccumulator = `<div class="space-y-4 w-full">`;
+    if (!isBlockFullyFinished && typeof isPastRaceDayPendingResult === 'function' && isPastRaceDayPendingResult(userProfileData, activePhaseWorkouts)) {
+        const raceInfo = typeof getStandardRaceDistanceInfo === 'function' ? getStandardRaceDistanceInfo(userProfileData) : { label: 'Race' };
+        htmlAccumulator += `
+            <div class="p-4 rounded-2xl bg-gradient-to-r from-amber-950/50 via-slate-900 to-slate-900 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/35 flex items-center justify-center text-sm shrink-0">
+                        <i class="fa-solid fa-flag-checkered"></i>
+                    </div>
+                    <div>
+                        <span class="text-xs font-black text-white block">Race Results (${raceInfo.label})</span>
+                        <span class="text-[11px] text-slate-300">Ready to record your race and view your journey progression?</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button onclick="openRaceResultsModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer transition-all">Log Race Results</button>
+                    <button onclick="skipRaceAndViewSummary()" class="px-2.5 py-2 rounded-xl text-slate-300 hover:text-emerald-300 text-[11px] font-bold cursor-pointer">Skip Race</button>
+                    <button onclick="openRaceRescheduleModal()" class="px-2.5 py-2 rounded-xl text-slate-400 hover:text-indigo-300 text-[11px] font-bold cursor-pointer">Reschedule</button>
+                </div>
+            </div>`;
+    }
+    htmlAccumulator += `<div class="flex flex-col gap-4 w-full">`;
     let modalsAccumulator = '';
 
     let activeFound = false;
@@ -500,6 +698,9 @@ function renderNextActivityCard() {
                                                 <i class="fa-regular fa-clock text-xs md:text-sm text-indigo-400"></i> ${timeStr}
                                             </span>
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${zoneInfo.bg} ${zoneInfo.color}">Z-${zoneInfo.zone}</span>
+                                            ${nextStep.type === 'rest'
+                                                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30"><i class="fa-solid fa-spa text-[8px]"></i> Recovery Day</span>`
+                                                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 group-hover:bg-indigo-500/25 transition-colors"><i class="fa-solid fa-play text-[8px]"></i> Start Cockpit</span>`}
                                             `;
             })()}
                                     </div>
@@ -509,7 +710,7 @@ function renderNextActivityCard() {
                                     ${(() => {
                                         let prescriptionSubtitle = "";
                                         if (nextStep.type === 'rest') {
-                                            prescriptionSubtitle = "Rest & Muscle Recovery";
+                                            prescriptionSubtitle = "Recovery Day";
                                         } else {
                                             const intervalMeta = (typeof getIntervalMetadata === 'function') ? getIntervalMetadata(nextStep) : null;
                                             if (intervalMeta && intervalMeta.repCount && intervalMeta.repDistance) {
@@ -573,6 +774,13 @@ function renderNextActivityCard() {
                                     `}
                                 </div>
                             </div>
+
+                            ${nextStep.jitPreparationTip ? `
+                            <div onclick="openPrepTipModal(event, '${nextStep.id}')" class="px-4 py-2 bg-amber-950/20 border-b border-amber-500/15 flex items-center gap-2 text-[11px] text-amber-200/90 hover:bg-amber-950/35 cursor-pointer transition-colors">
+                                <span class="font-extrabold uppercase tracking-wider text-amber-400 text-[9px] shrink-0"><i class="fa-solid fa-fire text-[9px] mr-0.5"></i> Prep:</span>
+                                <span class="truncate text-slate-300">${nextStep.jitPreparationTip}</span>
+                            </div>
+                            ` : ''}
 
                             <!-- Body: Details and Logging -->
                             <div id="card-body-${nextStep.id}" class="p-4 md:p-5 hidden">
@@ -725,7 +933,7 @@ function renderNextActivityCard() {
                                             <div class="w-full mt-1">
                                                 <textarea id="logged-notes-${nextStep.id}" class="w-full bg-slate-900 border border-slate-800 text-slate-200 text-xs p-3 rounded-xl focus:outline-none focus:border-indigo-500 placeholder-slate-600 resize-none h-16" placeholder="Add workout notes or splits...">${nextStep.actualLoggedNotes || ''}</textarea>
                                             </div>
-                                            ${isSpeed ? `
+                                            ${(nextStep.type !== 'rest' && nextStep.type !== 'strength') || isSpeed ? `
                                             <div class="flex items-center gap-1.5 w-full mt-1">
                                                 <input type="file" id="workout-file-upload-${nextStep.id}" accept=".gpx,.tcx,.json,.txt" class="hidden" onchange="handleWorkoutFileUpload(this, '${nextStep.id}')">
                                                 <button type="button" onclick="document.getElementById('workout-file-upload-${nextStep.id}').click()" class="bg-indigo-650/10 hover:bg-indigo-650/20 text-indigo-400 border border-indigo-500/20 px-3 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer w-full">
@@ -754,6 +962,29 @@ function renderNextActivityCard() {
                                         </div>
                                     </div>
                                 </div>
+                            </div>
+
+                            <!-- Quick Adjust Footer Bar -->
+                            <div class="px-4 py-2.5 bg-slate-900/60 border-t border-slate-800/80 flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <button type="button" onclick="event.stopPropagation(); openSwapModifyModal('${nextStep.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-indigo-500/20 text-slate-300 hover:text-indigo-200 border border-slate-700/70 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-sliders text-[10px]"></i> Swap / Modify
+                                    </button>
+                                    ${nextStep.type !== 'rest' ? `
+                                    <button type="button" onclick="event.stopPropagation(); convertTodayToRecovery()" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-teal-500/20 text-slate-300 hover:text-teal-200 border border-slate-700/70 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-bed text-[10px]"></i> Take Recovery Day
+                                    </button>
+                                    ` : (() => {
+                                        const nextActive = activePhaseWorkouts.find(w => !w.completed && w.type !== 'rest');
+                                        return nextActive ? `
+                                        <button type="button" onclick="event.stopPropagation(); pullWorkoutToToday('${nextActive.id}')" class="px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 hover:text-white border border-teal-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                            <i class="fa-solid fa-bolt text-[10px]"></i> Pull Next Workout
+                                        </button>` : '';
+                                    })()}
+                                </div>
+                                <button type="button" onclick="event.stopPropagation(); openAddActivityModal(${nextStep.sequenceOrder || 1})" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> Add Activity
+                                </button>
                             </div>
                         </div>
                         `}
@@ -1035,6 +1266,17 @@ function renderNextActivityCard() {
     htmlAccumulator += `</div>`;
 
     const isSlateFullyCompleted = dailySlate.every(w => w.completed);
+    if (isSlateFullyCompleted && dailySlate.length > 0 && dailySlate.every(w => w.type === 'rest') && activeSequenceOrder !== null) {
+        htmlAccumulator += `
+            <div class="mt-4 p-3.5 rounded-2xl bg-teal-950/25 border border-teal-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <div class="text-teal-200/90">
+                    <span class="font-bold text-teal-300">Rest Day Confirmed.</span> Want to tackle the next session early?
+                </div>
+                <button type="button" onclick="window.__yfBypassTodayRestLock = true; renderNextActivityCard();" class="px-3.5 py-2 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/40 font-extrabold text-xs transition-all cursor-pointer shrink-0 flex items-center gap-1.5">
+                    <i class="fa-solid fa-bolt text-[10px]"></i> Feeling fresh? Start Next Workout Today
+                </button>
+            </div>`;
+    }
     if (isSlateFullyCompleted && renderSequenceOrder === (lastCompletedStep ? lastCompletedStep.sequenceOrder : null)) {
         // Find next available sequence
         const nextSequenceOrder = activePhaseWorkouts.find(w => w.sequenceOrder > renderSequenceOrder)?.sequenceOrder;
@@ -1077,22 +1319,21 @@ function renderNextActivityCard() {
 
 
     if (isBlockFullyFinished && allCompleted) {
+        htmlAccumulator += buildBlockCompleteCardHTML(true);
+    }
+
+    // Guilt-Free Race Reschedule / Wrap-Up Escape Hatch when active slate contains an uncompleted Race Day
+    if (dailySlate.some(w => w.isRaceDay && !w.completed)) {
+        const whyText = userProfileData && (userProfileData.whyMotivation || userProfileData.why);
         htmlAccumulator += `
-                    <div class="mt-6 bg-slate-900/90 border border-emerald-500/40 rounded-2xl p-5 md:p-6 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
-                        <div class="flex items-center gap-4">
-                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xl shrink-0">
-                                <i class="fa-solid fa-trophy"></i>
-                            </div>
-                            <div>
-                                <h3 class="text-lg font-extrabold text-white tracking-tight">Phase Block Complete! 🎉</h3>
-                                <p class="text-xs text-slate-300 mt-0.5">Great job completing today's workout. Your next 7-day block will begin <strong class="text-amber-400">Tomorrow</strong>.</p>
-                            </div>
-                        </div>
-                        <button id="gen-next-phase-btn-home" onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer whitespace-nowrap">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Next Phase
-                        </button>
-                    </div>
-                `;
+            <div class="mt-3 p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <div class="text-amber-200/90">
+                    ${whyText ? `<span class="block text-[10px] font-bold uppercase tracking-wider text-amber-400">Remember Your Why</span><span class="italic">"${whyText}"</span>` : '<span class="font-semibold">Trust your training and run your own race today!</span>'}
+                </div>
+                <button onclick="openRaceRescheduleModal()" class="text-[11px] font-bold text-slate-400 hover:text-white bg-slate-900/80 border border-slate-700 px-3 py-1.5 rounded-xl cursor-pointer shrink-0">
+                    Postponed / Sick?
+                </button>
+            </div>`;
     }
 
     htmlAccumulator += `</div>`;
@@ -1123,6 +1364,32 @@ function renderNextActivityCard() {
 
     calculateTargetPaces();
     updateJITConsistencyBadge();
+    if (typeof syncHomeNutritionTierToWorkout === 'function') {
+        syncHomeNutritionTierToWorkout(dailySlate);
+    }
+}
+
+function syncHomeNutritionTierToWorkout(dailySlate) {
+    if (!Array.isArray(dailySlate) || dailySlate.length === 0) return;
+    const pool = dailySlate.some(w => !w.completed) ? dailySlate.filter(w => !w.completed) : dailySlate;
+    const isHard = pool.some(w =>
+        w.isSpeedWorkout ||
+        w.isBenchmark ||
+        ['fast', 'tempo', 'interval', 'race'].includes((w.type || '').toLowerCase()) ||
+        Number(w.targetRPE || 0) >= 4
+    );
+    const isRestOnly = pool.every(w => (w.type || '').toLowerCase() === 'rest');
+    const tier = isHard ? 'hard' : (isRestOnly ? 'rest' : 'light');
+
+    if (typeof switchNutritionTab === 'function') {
+        switchNutritionTab(tier);
+    }
+    const badge = document.getElementById('home-nut-matched-badge');
+    if (badge) {
+        const labels = { rest: 'Matched: Recovery Fuel', light: 'Matched: Light / Steady Fuel', hard: 'Matched: High-Output Fuel' };
+        badge.innerText = labels[tier] || 'Matched to Today';
+        badge.classList.remove('hidden');
+    }
 }
 
 function toggleStepCheck(activityId, completed) {
@@ -1136,13 +1403,22 @@ function toggleStepCheck(activityId, completed) {
         if (dateEl && dateEl.value) {
             selectedDate = dateEl.value;
         } else {
-            const d = new Date();
-            const year = d.getFullYear();
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            selectedDate = `${year}-${month}-${day}`;
+            const d = typeof getAppNow === 'function' ? getAppNow() : new Date();
+            selectedDate = typeof formatLocalDateYYYYMMDD === 'function'
+                ? formatLocalDateYYYYMMDD(d)
+                : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         }
         updatePayload.dateExecuted = selectedDate;
+
+        const wObj = Array.isArray(activePhaseWorkouts) ? activePhaseWorkouts.find(w => w.id === activityId) : null;
+        if (wObj) {
+            const wType = (wObj.type || 'easy').toLowerCase();
+            updatePayload.actualActivityType = wType;
+            const inferredZone = wObj.targetRPE
+                ? Number(wObj.targetRPE)
+                : (wType === 'rest' ? 1 : (wObj.isSpeedWorkout || wObj.isBenchmark || ['fast', 'tempo', 'interval'].includes(wType) ? 4 : (wType === 'strength' ? 3 : 2)));
+            updatePayload.effortZone = inferredZone;
+        }
     } else {
         updatePayload.dateExecuted = null;
         updatePayload.actualLoggedPace = null;
@@ -1324,8 +1600,8 @@ function openWorkoutModal(stepId) {
     document.getElementById(`workout-modal-${stepId}`).classList.remove('hidden');
 }
 
-async function handleWorkoutFileUpload(input) {
-    const statusEl = document.getElementById('workout-file-status');
+async function handleWorkoutFileUpload(input, activityId) {
+    const statusEl = (activityId ? document.getElementById(`workout-file-status-${activityId}`) : null) || document.getElementById('workout-file-status');
     if (!input.files || input.files.length === 0) {
         lastUploadedWorkoutFile = null;
         if (statusEl) statusEl.classList.add('hidden');
@@ -1334,19 +1610,23 @@ async function handleWorkoutFileUpload(input) {
 
     const file = input.files[0];
     if (statusEl) {
-        statusEl.className = "text-[10px] text-amber-400 font-semibold italic animate-pulse ml-1";
+        statusEl.className = "text-[10px] text-amber-400 font-semibold italic animate-pulse ml-1 mt-2";
         statusEl.innerText = "Parsing file...";
         statusEl.classList.remove('hidden');
     }
 
     try {
         const parsed = await parseWorkoutFile(file);
+        const totalDistanceMeters = parsed.distance ? Math.round(parsed.distance * 1609.34) : null;
         lastUploadedWorkoutFile = {
             fileName: parsed.fileName,
             format: parsed.format,
             distance: parsed.distance,
+            totalDistanceMeters: totalDistanceMeters,
             duration: parsed.duration,
             pace: parsed.pace,
+            avgPace: parsed.pace,
+            paceDecimal: parsed.paceDecimal,
             avgCadence: parsed.avgCadence,
             avgHeartRate: parsed.avgHeartRate,
             maxHeartRate: parsed.maxHeartRate,
@@ -1355,26 +1635,39 @@ async function handleWorkoutFileUpload(input) {
             uploadedAt: new Date().toISOString()
         };
 
-        // Auto-fill logged pace fields
-        const minInput = document.getElementById('logged-min');
-        const secInput = document.getElementById('logged-sec');
+        // Auto-fill suffixed workout logging fields
+        const distInput = (activityId ? document.getElementById(`logged-distance-${activityId}`) : null) || document.getElementById('logged-distance');
+        if (parsed.distance && distInput) {
+            distInput.value = parsed.distance;
+        }
+
+        const minInput = (activityId ? document.getElementById(`logged-min-${activityId}`) : null) || document.getElementById('logged-min');
+        const secInput = (activityId ? document.getElementById(`logged-sec-${activityId}`) : null) || document.getElementById('logged-sec');
         if (parsed.pace && minInput && secInput) {
             const parts = parsed.pace.split(':');
             if (parts.length === 2) {
-                minInput.value = parseInt(parts[0]);
-                secInput.value = parseInt(parts[1]);
+                minInput.value = parseInt(parts[0], 10);
+                secInput.value = parseInt(parts[1], 10);
             }
         }
 
+        const hrInput = (activityId ? document.getElementById(`logged-hr-${activityId}`) : null) || document.getElementById('logged-hr');
+        if (parsed.avgHeartRate && hrInput) {
+            hrInput.value = Math.round(parsed.avgHeartRate);
+        }
+
         if (statusEl) {
-            statusEl.className = "text-[10px] text-emerald-450 font-bold ml-1";
-            statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-[9px]"></i> Parsed ${parsed.fileName} (${parsed.distance}mi at ${parsed.pace}/mi)`;
+            statusEl.className = "text-[10px] text-emerald-400 font-bold ml-1 mt-2";
+            const hrBit = parsed.avgHeartRate ? ` • ${Math.round(parsed.avgHeartRate)} BPM` : '';
+            statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-[9px]"></i> Parsed ${parsed.fileName} (${parsed.distance} mi at ${parsed.pace}/mi${hrBit})`;
+            statusEl.classList.remove('hidden');
         }
     } catch (err) {
         console.error("Workout file parsing error:", err);
         if (statusEl) {
-            statusEl.className = "text-[10px] text-rose-450 font-bold ml-1";
+            statusEl.className = "text-[10px] text-rose-400 font-bold ml-1 mt-2";
             statusEl.innerText = "Error parsing file: " + err.message;
+            statusEl.classList.remove('hidden');
         }
     }
 }

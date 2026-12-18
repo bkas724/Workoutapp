@@ -12,7 +12,333 @@
             return R * c; // in meters
         }
 
-        function parseGPX(xmlText) {
+        function formatPaceFromDecimal(paceDecimal) {
+            if (!paceDecimal || !isFinite(paceDecimal) || paceDecimal <= 0) return "0:00";
+            let paceMins = Math.floor(paceDecimal);
+            let paceSecs = Math.round((paceDecimal - paceMins) * 60);
+            if (paceSecs >= 60) {
+                paceMins += 1;
+                paceSecs = 0;
+            }
+            return `${paceMins}:${paceSecs < 10 ? '0' + paceSecs : paceSecs}`;
+        }
+
+        function formatFinishTimeSeconds(totalSecs) {
+            const s = Math.max(0, Math.round(totalSecs || 0));
+            const hrs = Math.floor(s / 3600);
+            const mins = Math.floor((s % 3600) / 60);
+            const secs = s % 60;
+            const pad = (n) => (n < 10 ? '0' + n : String(n));
+            return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
+        }
+        window.formatFinishTimeSeconds = formatFinishTimeSeconds;
+
+        function getStandardRaceDistanceInfo(profile) {
+            const raw = String(profile?.dynamicGoalData?.targetDistance || profile?.targetDistance || '5K').trim();
+            const lower = raw.toLowerCase();
+            if (lower.includes('ultra') || lower.includes('50k')) {
+                return { label: raw || 'Ultra', miles: 31.07, meters: 50000, showHours: true, defaultVictoryWeeks: 2 };
+            }
+            if (lower.includes('half') || lower.includes('13.1') || lower.includes('21.1')) {
+                return { label: 'Half Marathon', miles: 13.11, meters: 21097.5, showHours: true, defaultVictoryWeeks: 1 };
+            }
+            if (lower.includes('marathon') || lower.includes('26.2') || lower.includes('42.2')) {
+                return { label: 'Marathon', miles: 26.22, meters: 42195, showHours: true, defaultVictoryWeeks: 2 };
+            }
+            if (lower.includes('10k') || lower.includes('10 k') || lower.includes('6.2')) {
+                return { label: '10K', miles: 6.21, meters: 10000, showHours: false, defaultVictoryWeeks: 1 };
+            }
+            if (lower.includes('15k')) {
+                return { label: '15K', miles: 9.32, meters: 15000, showHours: true, defaultVictoryWeeks: 1 };
+            }
+            if (lower.includes('10 mi') || lower.includes('10-mi')) {
+                return { label: '10 Mile', miles: 10.0, meters: 16093.44, showHours: true, defaultVictoryWeeks: 1 };
+            }
+            if (lower.includes('5k') || lower.includes('5 k') || lower.includes('3.1')) {
+                return { label: '5K', miles: 3.11, meters: 5000, showHours: false, defaultVictoryWeeks: 1 };
+            }
+            const numMatch = raw.match(/(\d+(\.\d+)?)/);
+            if (numMatch) {
+                const n = parseFloat(numMatch[1]);
+                if (lower.includes('k')) {
+                    const m = n * 1000;
+                    const mi = parseFloat((m / 1609.344).toFixed(2));
+                    return { label: raw, miles: mi, meters: m, showHours: mi >= 8, defaultVictoryWeeks: mi >= 20 ? 2 : 1 };
+                }
+                const m = n * 1609.344;
+                return { label: raw, miles: parseFloat(n.toFixed(2)), meters: m, showHours: n >= 8, defaultVictoryWeeks: n >= 20 ? 2 : 1 };
+            }
+            return { label: '5K', miles: 3.11, meters: 5000, showHours: false, defaultVictoryWeeks: 1 };
+        }
+        window.getStandardRaceDistanceInfo = getStandardRaceDistanceInfo;
+
+        function computeMileSplitsFromSamples(samples, maxMeters = null) {
+            if (!Array.isArray(samples) || samples.length < 2) {
+                return { splits: [], pacingSummary: null };
+            }
+
+            const MILE_METERS = 1609.344;
+            // Build capped sample list up to maxMeters (interpolating final endpoint if needed)
+            const pts = [];
+            for (let i = 0; i < samples.length; i++) {
+                const pt = samples[i];
+                if (maxMeters && maxMeters > 0 && pt.cumMeters >= maxMeters && i > 0) {
+                    const prev = samples[i - 1];
+                    const segDist = pt.cumMeters - prev.cumMeters;
+                    const segTime = pt.cumSeconds - prev.cumSeconds;
+                    const ratio = segDist > 0 ? Math.max(0, Math.min(1, (maxMeters - prev.cumMeters) / segDist)) : 0;
+                    pts.push({
+                        cumMeters: maxMeters,
+                        cumSeconds: prev.cumSeconds + segTime * ratio,
+                        hr: pt.hr || prev.hr || null,
+                        cad: pt.cad || prev.cad || null,
+                        ele: (pt.ele !== null && prev.ele !== null) ? (prev.ele + (pt.ele - prev.ele) * ratio) : (prev.ele ?? pt.ele ?? null)
+                    });
+                    break;
+                }
+                pts.push(pt);
+            }
+
+            if (pts.length < 2) return { splits: [], pacingSummary: null };
+            const totalMeters = pts[pts.length - 1].cumMeters;
+            const totalSeconds = pts[pts.length - 1].cumSeconds;
+            if (totalMeters < 200 || totalSeconds <= 0) return { splits: [], pacingSummary: null };
+
+            const interpolateAtMeters = (targetM) => {
+                if (targetM <= 0) return pts[0];
+                if (targetM >= totalMeters) return pts[pts.length - 1];
+                for (let i = 1; i < pts.length; i++) {
+                    if (pts[i].cumMeters >= targetM) {
+                        const prev = pts[i - 1];
+                        const cur = pts[i];
+                        const segD = cur.cumMeters - prev.cumMeters;
+                        const r = segD > 0 ? Math.max(0, Math.min(1, (targetM - prev.cumMeters) / segD)) : 0;
+                        return {
+                            cumMeters: targetM,
+                            cumSeconds: prev.cumSeconds + (cur.cumSeconds - prev.cumSeconds) * r,
+                            ele: (cur.ele !== null && prev.ele !== null) ? (prev.ele + (cur.ele - prev.ele) * r) : (prev.ele ?? cur.ele ?? null)
+                        };
+                    }
+                }
+                return pts[pts.length - 1];
+            };
+
+            const fullMiles = Math.floor(totalMeters / MILE_METERS);
+            const remainderMeters = totalMeters - (fullMiles * MILE_METERS);
+            const boundaries = [];
+            for (let m = 1; m <= fullMiles; m++) {
+                boundaries.push({ mile: m, startM: (m - 1) * MILE_METERS, endM: m * MILE_METERS, isPartial: false });
+            }
+            if (remainderMeters >= 120) {
+                boundaries.push({
+                    mile: fullMiles + 1,
+                    startM: fullMiles * MILE_METERS,
+                    endM: totalMeters,
+                    isPartial: true
+                });
+            }
+
+            const splits = boundaries.map(b => {
+                const startPt = interpolateAtMeters(b.startM);
+                const endPt = interpolateAtMeters(b.endM);
+                const distM = Math.max(1, b.endM - b.startM);
+                const distMi = distM / MILE_METERS;
+                const durSec = Math.max(1, endPt.cumSeconds - startPt.cumSeconds);
+                const paceSec = durSec / distMi;
+
+                const hrVals = [];
+                let gainM = 0;
+                let lossM = 0;
+                let prevEle = startPt.ele;
+                for (let i = 0; i < pts.length; i++) {
+                    const p = pts[i];
+                    if (p.cumMeters >= b.startM && p.cumMeters <= b.endM) {
+                        if (p.hr) hrVals.push(p.hr);
+                        if (p.ele !== null && prevEle !== null) {
+                            const dEle = p.ele - prevEle;
+                            if (dEle > 0) gainM += dEle;
+                            else if (dEle < 0) lossM += Math.abs(dEle);
+                        }
+                        if (p.ele !== null) prevEle = p.ele;
+                    }
+                }
+                if (endPt.ele !== null && prevEle !== null) {
+                    const dEle = endPt.ele - prevEle;
+                    if (dEle > 0) gainM += dEle;
+                    else if (dEle < 0) lossM += Math.abs(dEle);
+                }
+
+                const netEleFt = (startPt.ele !== null && endPt.ele !== null)
+                    ? Math.round((endPt.ele - startPt.ele) * 3.28084)
+                    : 0;
+
+                return {
+                    mile: b.mile,
+                    label: b.isPartial ? `+${distMi.toFixed(2)} mi` : `Mile ${b.mile}`,
+                    shortLabel: b.isPartial ? `+${distMi.toFixed(2)}` : `M${b.mile}`,
+                    isPartial: b.isPartial,
+                    distanceMiles: parseFloat(distMi.toFixed(2)),
+                    durationSeconds: Math.round(durSec),
+                    paceSeconds: Math.round(paceSec),
+                    pace: formatPaceFromDecimal(paceSec / 60),
+                    avgHeartRate: hrVals.length > 0 ? Math.round(hrVals.reduce((a, c) => a + c, 0) / hrVals.length) : null,
+                    maxHeartRate: hrVals.length > 0 ? Math.max(...hrVals) : null,
+                    elevationGainFt: Math.round(gainM * 3.28084),
+                    elevationLossFt: Math.round(lossM * 3.28084),
+                    netElevationFt: netEleFt
+                };
+            });
+
+            // Compute exact half-by-half split strategy & HR drift
+            const halfM = totalMeters / 2;
+            const midPt = interpolateAtMeters(halfM);
+            const firstHalfSec = midPt.cumSeconds;
+            const secondHalfSec = Math.max(1, totalSeconds - firstHalfSec);
+            const halfMiles = halfM / MILE_METERS;
+            const firstHalfPaceSec = halfMiles > 0 ? (firstHalfSec / halfMiles) : 0;
+            const secondHalfPaceSec = halfMiles > 0 ? (secondHalfSec / halfMiles) : 0;
+            const splitDiffSec = Math.round(secondHalfPaceSec - firstHalfPaceSec);
+
+            let strategyLabel = 'Even Pacing';
+            if (splitDiffSec <= -5) strategyLabel = 'Negative Split';
+            else if (splitDiffSec >= 8) strategyLabel = 'Fast Start';
+
+            const firstHalfHrs = pts.filter(p => p.cumMeters <= halfM && p.hr).map(p => p.hr);
+            const secondHalfHrs = pts.filter(p => p.cumMeters > halfM && p.hr).map(p => p.hr);
+            const firstHalfAvgHr = firstHalfHrs.length > 0 ? Math.round(firstHalfHrs.reduce((a, c) => a + c, 0) / firstHalfHrs.length) : null;
+            const secondHalfAvgHr = secondHalfHrs.length > 0 ? Math.round(secondHalfHrs.reduce((a, c) => a + c, 0) / secondHalfHrs.length) : null;
+            const hrDriftBpm = (firstHalfAvgHr !== null && secondHalfAvgHr !== null) ? (secondHalfAvgHr - firstHalfAvgHr) : null;
+
+            const fullOnly = splits.filter(s => !s.isPartial);
+            const fastestSplit = fullOnly.length > 0 ? fullOnly.reduce((a, b) => (b.paceSeconds < a.paceSeconds ? b : a)) : null;
+            const slowestSplit = fullOnly.length > 0 ? fullOnly.reduce((a, b) => (b.paceSeconds > a.paceSeconds ? b : a)) : null;
+
+            return {
+                splits,
+                pacingSummary: {
+                    strategyLabel,
+                    splitDiffSec,
+                    firstHalfPace: formatPaceFromDecimal(firstHalfPaceSec / 60),
+                    secondHalfPace: formatPaceFromDecimal(secondHalfPaceSec / 60),
+                    firstHalfAvgHr,
+                    secondHalfAvgHr,
+                    hrDriftBpm,
+                    fastestMile: fastestSplit ? fastestSplit.mile : null,
+                    fastestMilePace: fastestSplit ? fastestSplit.pace : null,
+                    slowestMile: slowestSplit ? slowestSplit.mile : null,
+                    slowestMilePace: slowestSplit ? slowestSplit.pace : null
+                }
+            };
+        }
+        window.computeMileSplitsFromSamples = computeMileSplitsFromSamples;
+
+        function computeTrackSummaryFromSamples(samples, maxMeters = null) {
+            if (!Array.isArray(samples) || samples.length === 0) return null;
+
+            let totalDistanceMeters = 0;
+            let totalDurationSeconds = 0;
+            const heartRates = [];
+            const cadences = [];
+            const elevations = [];
+
+            let hitCap = false;
+            for (let i = 0; i < samples.length; i++) {
+                const pt = samples[i];
+                if (maxMeters && maxMeters > 0 && pt.cumMeters >= maxMeters && i > 0) {
+                    const prev = samples[i - 1];
+                    const segDist = pt.cumMeters - prev.cumMeters;
+                    const segTime = pt.cumSeconds - prev.cumSeconds;
+                    const ratio = segDist > 0 ? Math.max(0, Math.min(1, (maxMeters - prev.cumMeters) / segDist)) : 0;
+                    totalDistanceMeters = maxMeters;
+                    totalDurationSeconds = prev.cumSeconds + segTime * ratio;
+                    if (pt.hr) heartRates.push(pt.hr);
+                    if (pt.cad) cadences.push(pt.cad);
+                    if (pt.ele !== null && prev.ele !== null) {
+                        elevations.push(prev.ele + (pt.ele - prev.ele) * ratio);
+                    }
+                    hitCap = true;
+                    break;
+                }
+                totalDistanceMeters = pt.cumMeters;
+                totalDurationSeconds = pt.cumSeconds;
+                if (pt.hr) heartRates.push(pt.hr);
+                if (pt.cad) cadences.push(pt.cad);
+                if (pt.ele !== null) elevations.push(pt.ele);
+            }
+
+            if (maxMeters && !hitCap && totalDistanceMeters < maxMeters) {
+                return null; // File did not exceed target distance
+            }
+
+            const distanceMiles = totalDistanceMeters / 1609.344;
+            const paceDecimal = (distanceMiles > 0 && totalDurationSeconds > 0)
+                ? (totalDurationSeconds / 60) / distanceMiles
+                : 0;
+            const paceStr = formatPaceFromDecimal(paceDecimal);
+
+            const avgCadence = cadences.length > 0 ? Math.round(cadences.reduce((a, b) => a + b, 0) / cadences.length) : null;
+            const avgHeartRate = heartRates.length > 0 ? Math.round(heartRates.reduce((a, b) => a + b, 0) / heartRates.length) : null;
+            const maxHeartRate = heartRates.length > 0 ? Math.max(...heartRates) : null;
+
+            let elevationGainMeters = 0;
+            let elevationLossMeters = 0;
+            for (let i = 1; i < elevations.length; i++) {
+                const diff = elevations[i] - elevations[i - 1];
+                if (diff > 0) elevationGainMeters += diff;
+                else if (diff < 0) elevationLossMeters += Math.abs(diff);
+            }
+            const elevationGainFeet = elevationGainMeters * 3.28084;
+            const elevationLossFeet = elevationLossMeters * 3.28084;
+            const avgGradient = (totalDistanceMeters > 0 && elevationGainMeters > 0)
+                ? (elevationGainMeters / totalDistanceMeters) * 100
+                : 0;
+
+            const splitAnalysis = computeMileSplitsFromSamples(samples, maxMeters);
+
+            return {
+                distance: parseFloat(distanceMiles.toFixed(2)),
+                exactDistanceMiles: parseFloat(distanceMiles.toFixed(4)),
+                totalDistanceMeters: Math.round(totalDistanceMeters),
+                duration: Math.round(totalDurationSeconds),
+                durationFormatted: formatFinishTimeSeconds(totalDurationSeconds),
+                pace: paceStr,
+                paceDecimal: paceDecimal,
+                avgCadence: avgCadence,
+                avgHeartRate: avgHeartRate,
+                maxHeartRate: maxHeartRate,
+                elevationGain: parseFloat(elevationGainFeet.toFixed(1)),
+                elevationLoss: parseFloat(elevationLossFeet.toFixed(1)),
+                avgGradient: parseFloat(avgGradient.toFixed(2)),
+                splits: splitAnalysis.splits,
+                pacingSummary: splitAnalysis.pacingSummary
+            };
+        }
+
+        window.computeTrimmedWorkoutStats = function (parsedResult, targetMeters) {
+            if (!parsedResult || !Array.isArray(parsedResult.trackSamples) || !targetMeters) return null;
+            return computeTrackSummaryFromSamples(parsedResult.trackSamples, targetMeters);
+        };
+
+        function extractLocalDateFromTimestamp(tsStr) {
+            if (!tsStr) return null;
+            const d = new Date(tsStr);
+            if (isNaN(d.getTime())) return null;
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function extractLocalTimeHHMMFromTimestamp(tsStr) {
+            if (!tsStr) return null;
+            const d = new Date(tsStr);
+            if (isNaN(d.getTime())) return null;
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+        }
+
+        function parseGPX(xmlText, options = {}) {
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(xmlText, "text/xml");
             const trkpts = xmlDoc.getElementsByTagName("trkpt");
@@ -26,6 +352,12 @@
             let heartRates = [];
             let cadences = [];
             let elevations = [];
+            let trackSamples = [];
+            let activityDate = null;
+            let startTimestamp = null;
+            let startLocalTime = null;
+            let startLat = null;
+            let startLon = null;
 
             let prevLat = null;
             let prevLon = null;
@@ -37,6 +369,10 @@
                 const lon = parseFloat(trkpt.getAttribute("lon"));
 
                 if (!isNaN(lat) && !isNaN(lon)) {
+                    if (startLat === null) {
+                        startLat = lat;
+                        startLon = lon;
+                    }
                     if (prevLat !== null && prevLon !== null) {
                         totalDistanceMeters += haversineDistance(prevLat, prevLon, lat, lon);
                     }
@@ -46,6 +382,11 @@
 
                 const timeEl = trkpt.getElementsByTagName("time")[0];
                 if (timeEl) {
+                    if (!activityDate) activityDate = extractLocalDateFromTimestamp(timeEl.textContent);
+                    if (!startTimestamp) {
+                        startTimestamp = timeEl.textContent.trim();
+                        startLocalTime = extractLocalTimeHHMMFromTimestamp(timeEl.textContent);
+                    }
                     const currentTime = new Date(timeEl.textContent);
                     if (prevTime !== null) {
                         const diff = (currentTime - prevTime) / 1000;
@@ -56,10 +397,14 @@
                     prevTime = currentTime;
                 }
 
+                let eleVal = null;
                 const eleEl = trkpt.getElementsByTagName("ele")[0];
                 if (eleEl) {
-                    const eleVal = parseFloat(eleEl.textContent);
-                    if (!isNaN(eleVal)) elevations.push(eleVal);
+                    const parsedEle = parseFloat(eleEl.textContent);
+                    if (!isNaN(parsedEle)) {
+                        eleVal = parsedEle;
+                        elevations.push(parsedEle);
+                    }
                 }
 
                 let hr = null;
@@ -87,8 +432,18 @@
                     }
                 }
 
-                if (hr && !isNaN(hr)) heartRates.push(hr);
-                if (cad && !isNaN(cad)) cadences.push(cad);
+                const validHr = (hr && !isNaN(hr)) ? hr : null;
+                const validCad = (cad && !isNaN(cad)) ? cad : null;
+                if (validHr) heartRates.push(validHr);
+                if (validCad) cadences.push(validCad);
+
+                trackSamples.push({
+                    cumMeters: totalDistanceMeters,
+                    cumSeconds: totalDurationSeconds,
+                    hr: validHr,
+                    cad: validCad,
+                    ele: eleVal
+                });
             }
 
             if (totalDurationSeconds === 0 && trkpts.length > 1) {
@@ -101,14 +456,76 @@
                 }
             }
 
+            // Samsung Health & watch-export <exerciseinfo> summary calibration (captures pre-GPS-lock start seconds & watch distance)
+            let calibratedElevationGainMeters = null;
+            const exInfoEl = xmlDoc.getElementsByTagName("exerciseinfo")[0];
+            if (exInfoEl) {
+                const infoDistEl = exInfoEl.getElementsByTagName("distance")[0];
+                const infoDurEl = exInfoEl.getElementsByTagName("duration")[0];
+                const infoEleEl = exInfoEl.getElementsByTagName("elevationgain")[0];
+                const infoSpeedEl = exInfoEl.getElementsByTagName("avgspeed")[0];
+
+                const infoDistMeters = infoDistEl ? parseFloat(infoDistEl.textContent) : NaN;
+                // Samsung Health stores duration in milliseconds (e.g., 1449421 = 1449.4s)
+                const rawInfoDur = infoDurEl ? parseFloat(infoDurEl.textContent) : NaN;
+                const infoDurSec = !isNaN(rawInfoDur) ? (rawInfoDur > 86400 ? rawInfoDur / 1000 : rawInfoDur) : NaN;
+                const infoSpeed = infoSpeedEl ? parseFloat(infoSpeedEl.textContent) : NaN;
+                const infoEleGain = infoEleEl ? parseFloat(infoEleEl.textContent) : NaN;
+
+                if (!isNaN(infoEleGain) && infoEleGain >= 0) {
+                    calibratedElevationGainMeters = infoEleGain;
+                }
+
+                if (!isNaN(infoDistMeters) && infoDistMeters > 0 && trackSamples.length > 1) {
+                    const rawTrackDist = totalDistanceMeters;
+                    const rawTrackDur = totalDurationSeconds;
+                    const preLockSec = (!isNaN(infoDurSec) && infoDurSec > rawTrackDur && (infoDurSec - rawTrackDur) <= 60)
+                        ? (infoDurSec - rawTrackDur)
+                        : 0;
+                    const avgSpd = (!isNaN(infoSpeed) && infoSpeed > 0)
+                        ? infoSpeed
+                        : (infoDurSec > 0 ? infoDistMeters / infoDurSec : 0);
+                    const preLockDist = Math.min(infoDistMeters * 0.15, preLockSec * avgSpd);
+                    const remainingTargetDist = Math.max(0, infoDistMeters - preLockDist);
+                    const distScale = rawTrackDist > 0 ? (remainingTargetDist / rawTrackDist) : 1;
+
+                    // Calibrate trackSamples so cumulative distance & time match watch totals cleanly
+                    if (preLockSec > 0 || Math.abs(distScale - 1) > 0.002) {
+                        const calibrated = [];
+                        if (preLockSec > 0) {
+                            calibrated.push({
+                                cumMeters: 0,
+                                cumSeconds: 0,
+                                hr: trackSamples[0].hr,
+                                cad: trackSamples[0].cad,
+                                ele: trackSamples[0].ele
+                            });
+                        }
+                        for (let i = 0; i < trackSamples.length; i++) {
+                            const s = trackSamples[i];
+                            calibrated.push({
+                                cumMeters: preLockDist + (s.cumMeters * distScale),
+                                cumSeconds: preLockSec + s.cumSeconds,
+                                hr: s.hr,
+                                cad: s.cad,
+                                ele: s.ele
+                            });
+                        }
+                        trackSamples = calibrated;
+                        totalDistanceMeters = infoDistMeters;
+                        if (!isNaN(infoDurSec) && infoDurSec > 0) {
+                            totalDurationSeconds = infoDurSec;
+                        }
+                    }
+                }
+            }
+
             const distanceMiles = totalDistanceMeters / 1609.344;
             let paceDecimal = 0;
             let paceStr = "0:00";
             if (distanceMiles > 0 && totalDurationSeconds > 0) {
                 paceDecimal = (totalDurationSeconds / 60) / distanceMiles;
-                const paceMins = Math.floor(paceDecimal);
-                const paceSecs = Math.round((paceDecimal - paceMins) * 60);
-                paceStr = `${paceMins}:${paceSecs < 10 ? '0' + paceSecs : paceSecs}`;
+                paceStr = formatPaceFromDecimal(paceDecimal);
             }
 
             let avgCadence = 0;
@@ -124,33 +541,61 @@
             }
 
             let elevationGainMeters = 0;
-            if (elevations.length > 1) {
+            let elevationLossMeters = 0;
+            if (calibratedElevationGainMeters !== null) {
+                elevationGainMeters = calibratedElevationGainMeters;
+            } else if (elevations.length > 1) {
                 for (let i = 1; i < elevations.length; i++) {
                     const diff = elevations[i] - elevations[i - 1];
                     if (diff > 0) elevationGainMeters += diff;
                 }
             }
+            if (elevations.length > 1) {
+                for (let i = 1; i < elevations.length; i++) {
+                    const diff = elevations[i] - elevations[i - 1];
+                    if (diff < 0) elevationLossMeters += Math.abs(diff);
+                }
+            }
             const elevationGainFeet = elevationGainMeters * 3.28084;
+            const elevationLossFeet = elevationLossMeters * 3.28084;
 
             let avgGradient = 0;
             if (totalDistanceMeters > 0 && elevationGainMeters > 0) {
                 avgGradient = (elevationGainMeters / totalDistanceMeters) * 100;
             }
 
+            const fullSplits = computeMileSplitsFromSamples(trackSamples, null);
+            const trimmed = (options && options.trimToMeters && totalDistanceMeters > options.trimToMeters + 10)
+                ? computeTrackSummaryFromSamples(trackSamples, options.trimToMeters)
+                : null;
+
             return {
                 distance: parseFloat(distanceMiles.toFixed(2)),
+                exactDistanceMiles: parseFloat(distanceMiles.toFixed(4)),
+                totalDistanceMeters: Math.round(totalDistanceMeters),
                 duration: Math.round(totalDurationSeconds),
+                durationFormatted: formatFinishTimeSeconds(totalDurationSeconds),
                 pace: paceStr,
                 paceDecimal: paceDecimal,
                 avgCadence: avgCadence || null,
                 avgHeartRate: avgHeartRate || null,
                 maxHeartRate: maxHeartRate || null,
                 elevationGain: parseFloat(elevationGainFeet.toFixed(1)),
-                avgGradient: parseFloat(avgGradient.toFixed(2))
+                elevationLoss: parseFloat(elevationLossFeet.toFixed(1)),
+                avgGradient: parseFloat(avgGradient.toFixed(2)),
+                activityDate: activityDate,
+                startTimestamp: startTimestamp,
+                startLocalTime: startLocalTime,
+                startLat: startLat,
+                startLon: startLon,
+                splits: fullSplits.splits,
+                pacingSummary: fullSplits.pacingSummary,
+                trimmed: trimmed,
+                trackSamples: trackSamples
             };
         }
 
-        function parseTCX(xmlText) {
+        function parseTCX(xmlText, options = {}) {
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(xmlText, "text/xml");
             const trackpoints = xmlDoc.getElementsByTagName("Trackpoint");
@@ -164,6 +609,12 @@
             let heartRates = [];
             let cadences = [];
             let elevations = [];
+            let trackSamples = [];
+            let activityDate = null;
+            let startTimestamp = null;
+            let startLocalTime = null;
+            let startLat = null;
+            let startLon = null;
 
             let prevTime = null;
             let startDistance = null;
@@ -172,15 +623,36 @@
             for (let i = 0; i < trackpoints.length; i++) {
                 const tp = trackpoints[i];
 
+                if (startLat === null) {
+                    const latEl = tp.getElementsByTagName("LatitudeDegrees")[0];
+                    const lonEl = tp.getElementsByTagName("LongitudeDegrees")[0];
+                    if (latEl && lonEl) {
+                        const la = parseFloat(latEl.textContent);
+                        const lo = parseFloat(lonEl.textContent);
+                        if (!isNaN(la) && !isNaN(lo)) {
+                            startLat = la;
+                            startLon = lo;
+                        }
+                    }
+                }
+
                 const distEl = tp.getElementsByTagName("DistanceMeters")[0];
                 if (distEl) {
                     const dist = parseFloat(distEl.textContent);
-                    if (startDistance === null) startDistance = dist;
-                    endDistance = dist;
+                    if (!isNaN(dist)) {
+                        if (startDistance === null) startDistance = dist;
+                        endDistance = dist;
+                        totalDistanceMeters = Math.max(0, endDistance - startDistance);
+                    }
                 }
 
                 const timeEl = tp.getElementsByTagName("Time")[0];
                 if (timeEl) {
+                    if (!activityDate) activityDate = extractLocalDateFromTimestamp(timeEl.textContent);
+                    if (!startTimestamp) {
+                        startTimestamp = timeEl.textContent.trim();
+                        startLocalTime = extractLocalTimeHHMMFromTimestamp(timeEl.textContent);
+                    }
                     const currentTime = new Date(timeEl.textContent);
                     if (prevTime !== null) {
                         const diff = (currentTime - prevTime) / 1000;
@@ -191,26 +663,46 @@
                     prevTime = currentTime;
                 }
 
+                let eleVal = null;
                 const altEl = tp.getElementsByTagName("AltitudeMeters")[0];
                 if (altEl) {
                     const altVal = parseFloat(altEl.textContent);
-                    if (!isNaN(altVal)) elevations.push(altVal);
+                    if (!isNaN(altVal)) {
+                        eleVal = altVal;
+                        elevations.push(altVal);
+                    }
                 }
 
+                let validHr = null;
                 const hrEl = tp.getElementsByTagName("HeartRateBpm")[0];
                 if (hrEl) {
                     const valEl = hrEl.getElementsByTagName("Value")[0];
                     if (valEl) {
                         const hr = parseFloat(valEl.textContent);
-                        if (!isNaN(hr)) heartRates.push(hr);
+                        if (!isNaN(hr)) {
+                            validHr = hr;
+                            heartRates.push(hr);
+                        }
                     }
                 }
 
+                let validCad = null;
                 const cadEl = tp.getElementsByTagName("Cadence")[0];
                 if (cadEl) {
                     const cad = parseFloat(cadEl.textContent);
-                    if (!isNaN(cad)) cadences.push(cad);
+                    if (!isNaN(cad)) {
+                        validCad = cad;
+                        cadences.push(cad);
+                    }
                 }
+
+                trackSamples.push({
+                    cumMeters: totalDistanceMeters,
+                    cumSeconds: totalDurationSeconds,
+                    hr: validHr,
+                    cad: validCad,
+                    ele: eleVal
+                });
             }
 
             if (startDistance !== null && endDistance !== null) {
@@ -232,9 +724,7 @@
             let paceStr = "0:00";
             if (distanceMiles > 0 && totalDurationSeconds > 0) {
                 paceDecimal = (totalDurationSeconds / 60) / distanceMiles;
-                const paceMins = Math.floor(paceDecimal);
-                const paceSecs = Math.round((paceDecimal - paceMins) * 60);
-                paceStr = `${paceMins}:${paceSecs < 10 ? '0' + paceSecs : paceSecs}`;
+                paceStr = formatPaceFromDecimal(paceDecimal);
             }
 
             let avgCadence = 0;
@@ -250,29 +740,50 @@
             }
 
             let elevationGainMeters = 0;
+            let elevationLossMeters = 0;
             if (elevations.length > 1) {
                 for (let i = 1; i < elevations.length; i++) {
                     const diff = elevations[i] - elevations[i - 1];
                     if (diff > 0) elevationGainMeters += diff;
+                    else if (diff < 0) elevationLossMeters += Math.abs(diff);
                 }
             }
             const elevationGainFeet = elevationGainMeters * 3.28084;
+            const elevationLossFeet = elevationLossMeters * 3.28084;
 
             let avgGradient = 0;
             if (totalDistanceMeters > 0 && elevationGainMeters > 0) {
                 avgGradient = (elevationGainMeters / totalDistanceMeters) * 100;
             }
 
+            const fullSplits = computeMileSplitsFromSamples(trackSamples, null);
+            const trimmed = (options && options.trimToMeters && totalDistanceMeters > options.trimToMeters + 10)
+                ? computeTrackSummaryFromSamples(trackSamples, options.trimToMeters)
+                : null;
+
             return {
                 distance: parseFloat(distanceMiles.toFixed(2)),
+                exactDistanceMiles: parseFloat(distanceMiles.toFixed(4)),
+                totalDistanceMeters: Math.round(totalDistanceMeters),
                 duration: Math.round(totalDurationSeconds),
+                durationFormatted: formatFinishTimeSeconds(totalDurationSeconds),
                 pace: paceStr,
                 paceDecimal: paceDecimal,
                 avgCadence: avgCadence || null,
                 avgHeartRate: avgHeartRate || null,
                 maxHeartRate: maxHeartRate || null,
                 elevationGain: parseFloat(elevationGainFeet.toFixed(1)),
-                avgGradient: parseFloat(avgGradient.toFixed(2))
+                elevationLoss: parseFloat(elevationLossFeet.toFixed(1)),
+                avgGradient: parseFloat(avgGradient.toFixed(2)),
+                activityDate: activityDate,
+                startTimestamp: startTimestamp,
+                startLocalTime: startLocalTime,
+                startLat: startLat,
+                startLon: startLon,
+                splits: fullSplits.splits,
+                pacingSummary: fullSplits.pacingSummary,
+                trimmed: trimmed,
+                trackSamples: trackSamples
             };
         }
 
@@ -324,7 +835,7 @@
             };
         }
 
-        function parseWorkoutFile(file) {
+        function parseWorkoutFile(file, options = {}) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = function (e) {
@@ -334,10 +845,10 @@
 
                     try {
                         if (fileExtension === 'gpx') {
-                            const parsedData = parseGPX(content);
+                            const parsedData = parseGPX(content, options);
                             resolve({ fileName, format: 'GPX', ...parsedData });
                         } else if (fileExtension === 'tcx') {
-                            const parsedData = parseTCX(content);
+                            const parsedData = parseTCX(content, options);
                             resolve({ fileName, format: 'TCX', ...parsedData });
                         } else if (fileExtension === 'json') {
                             const parsedData = JSON.parse(content);

@@ -1,4 +1,9 @@
 {
+  "scripts": {
+    "emulators": "node scripts/start-emulators.js",
+    "snapshot": "node scripts/snapshot-profile.js",
+    "restore": "node scripts/restore-snapshot.js"
+  },
   "dependencies": {
     "puppeteer": "^25.5.0"
   }

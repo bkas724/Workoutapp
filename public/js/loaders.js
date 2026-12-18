@@ -13,7 +13,7 @@ function showAutopilotLoader(customMessage) {
                     "Analyzing your consistency curve...",
                     "Calculating fatigue curves and RPE ratios...",
                     "Adapting pace targets to your heart rate variance...",
-                    "Seeding next 7-activity JIT block...",
+                    "Building your next 7-activity Flow...",
                     "Syncing updates to Firestore databases..."
                 ];
                 let tickerIdx = 0;

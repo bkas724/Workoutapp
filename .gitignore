@@ -67,3 +67,8 @@ node_modules/
 
 # dataconnect generated files
 .dataconnect
+
+# Local Firebase emulator snapshots, state, and function secrets
+.emulator-snapshot/
+.emulator-data/
+functions/.secret.local

@@ -188,8 +188,14 @@ function quickCompleteWorkout(activityId, isBenchmark, type) {
                 effortZone: inferredEffortZone
             }).then(() => {
                 console.log("Quick completed workout:", activityId, "Zone:", inferredEffortZone);
-                if (workout.isRaceDay && typeof openJourneyGraduationModal === 'function') {
-                    setTimeout(() => openJourneyGraduationModal({}), 600);
+                if (workout.isRaceDay) {
+                    const needsRaceLog = userProfileData && userProfileData.primaryGoal === 'race'
+                        && (typeof hasLoggedRaceForCurrentJourney !== 'function' || !hasLoggedRaceForCurrentJourney(userProfileData, activePhaseWorkouts));
+                    if (needsRaceLog && typeof openRaceResultsModal === 'function') {
+                        setTimeout(() => openRaceResultsModal(), 450);
+                    } else if (typeof openJourneyGraduationModal === 'function') {
+                        setTimeout(() => openJourneyGraduationModal({}), 600);
+                    }
                 }
             }).catch(err => {
                 console.error("Quick completion error:", err);

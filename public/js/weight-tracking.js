@@ -67,18 +67,10 @@ window.updateDashboardBMI = function (data, isFullJourney = false) {
                 }
 
                 // AI Insights (Both Tab 2 and Home Tab)
-                const insightsContainer = document.getElementById('ai-health-insights-container');
-                const insightsEmpty = document.getElementById('ai-health-empty');
                 const homeInsightsContainer = document.getElementById('home-ai-health-insights-container');
                 const homeInsightsEmpty = document.getElementById('home-ai-health-empty');
 
                 if (data.healthInsights) {
-                    if (insightsContainer) {
-                        insightsContainer.classList.remove('hidden');
-                        insightsContainer.classList.add('grid');
-                    }
-                    if (insightsEmpty) insightsEmpty.classList.add('hidden');
-
                     if (homeInsightsContainer) {
                         homeInsightsContainer.classList.remove('hidden');
                         homeInsightsContainer.classList.add('grid');
@@ -86,14 +78,10 @@ window.updateDashboardBMI = function (data, isFullJourney = false) {
                     if (homeInsightsEmpty) homeInsightsEmpty.classList.add('hidden');
 
                     const moveText = data.healthInsights.movementTip || "Keep moving!";
-                    const moveEl = document.getElementById('insight-movement');
-                    if (moveEl) moveEl.innerText = moveText;
                     const homeMoveEl = document.getElementById('home-insight-movement');
                     if (homeMoveEl) homeMoveEl.innerText = moveText;
 
                     const hydText = data.healthInsights.hydrationRecovery || "Stay hydrated!";
-                    const hydEl = document.getElementById('insight-hydration');
-                    if (hydEl) hydEl.innerText = hydText;
                     const homeHydEl = document.getElementById('home-insight-hydration');
                     if (homeHydEl) homeHydEl.innerText = hydText;
 
@@ -178,30 +166,17 @@ window.updateDashboardBMI = function (data, isFullJourney = false) {
                         };
 
                         updateLayoutForComplexity('home-ai-health-insights-container', 'home-insight-nut-card');
-                        updateLayoutForComplexity('ai-health-insights-container', 'insight-nut-card');
 
-                        const nutRest = document.getElementById('insight-nut-rest');
-                        if (nutRest) nutRest.innerHTML = formatNutritionTier(restTxt);
                         const homeNutRest = document.getElementById('home-insight-nut-rest');
                         if (homeNutRest) homeNutRest.innerHTML = formatNutritionTier(restTxt);
 
-                        const nutLight = document.getElementById('insight-nut-light');
-                        if (nutLight) nutLight.innerHTML = formatNutritionTier(lightTxt);
                         const homeNutLight = document.getElementById('home-insight-nut-light');
                         if (homeNutLight) homeNutLight.innerHTML = formatNutritionTier(lightTxt);
 
-                        const nutHard = document.getElementById('insight-nut-hard');
-                        if (nutHard) nutHard.innerHTML = formatNutritionTier(hardTxt);
                         const homeNutHard = document.getElementById('home-insight-nut-hard');
                         if (homeNutHard) homeNutHard.innerHTML = formatNutritionTier(hardTxt);
                     }
                 } else {
-                    if (insightsContainer) {
-                        insightsContainer.classList.add('hidden');
-                        insightsContainer.classList.remove('grid');
-                    }
-                    if (insightsEmpty) insightsEmpty.classList.remove('hidden');
-
                     if (homeInsightsContainer) {
                         homeInsightsContainer.classList.add('hidden');
                         homeInsightsContainer.classList.remove('grid');
@@ -977,6 +952,15 @@ function checkWeightReminderBanner(data) {
                     return;
                 }
 
+                // 1-Banner Launch Budget: defer weight reminder when Race Week banner owns Home top slot
+                const rwEntry = document.getElementById('race-week-entry-banner');
+                const rwLive = document.getElementById('race-day-live-checklist-container');
+                if ((rwEntry && !rwEntry.classList.contains('hidden')) || (rwLive && !rwLive.classList.contains('hidden'))) {
+                    banner.classList.add('hidden');
+                    banner.classList.remove('flex', 'block');
+                    return;
+                }
+
                 let lastLogTime = 0;
                 if (data.bmiHistory && data.bmiHistory.length > 0) {
                     data.bmiHistory.forEach(h => {
@@ -1005,6 +989,9 @@ function checkWeightReminderBanner(data) {
                 }
 
                 if (shouldShow) {
+                    const motivContainer = document.getElementById('motivation-block-container');
+                    if (motivContainer) motivContainer.style.display = 'none';
+
                     banner.style.transition = 'opacity 1s ease-out, max-height 0.8s ease-out, margin 0.8s ease-out, padding 0.8s ease-out';
                     banner.style.opacity = '1';
                     banner.style.maxHeight = '100px';

@@ -2,6 +2,9 @@
 
         function bypassToTurkeyTrot() {
             isTurkeyTrotGuest = true;
+            if (typeof syncChallengeBannerVisibility === 'function') {
+                syncChallengeBannerVisibility();
+            }
             document.getElementById('onboarding-modal').classList.add('hidden');
             // Hide all tabs
             document.querySelectorAll('.tab-content').forEach(el => {

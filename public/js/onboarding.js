@@ -1,3 +1,16 @@
+window.syncChallengeBannerVisibility = function (idOverride) {
+    const slimBar = document.getElementById('turkey-trot-slim-bar');
+    if (!slimBar) return;
+    const activeId = (idOverride !== undefined ? idOverride : (typeof userId !== 'undefined' ? userId : '')).trim();
+    const isGuest = typeof isTurkeyTrotGuest !== 'undefined' && Boolean(isTurkeyTrotGuest);
+    const isParticipant = activeId === 'bkas724' || activeId === 'acap1600' || isGuest;
+    if (isParticipant) {
+        slimBar.classList.remove('hidden');
+    } else {
+        slimBar.classList.add('hidden');
+    }
+};
+
 async function setupProfileSync(profileId) {
     const syncBadge = document.getElementById('sync-badge');
     if (!db) {
@@ -107,14 +120,29 @@ async function setupProfileSync(profileId) {
                 document.getElementById('onboarding-modal').classList.add('hidden');
             }
 
-            // Update UI text views if they aren't currently being edited
+            // Update UI text views and Journey/Plan inline Why inputs if not currently being edited
             const titleEl = document.getElementById('plan-title');
             const descEl = document.getElementById('plan-desc');
+            const whyTitleInput = document.getElementById('journey-why-title-input');
+            const whyDescInput = document.getElementById('journey-why-desc-input');
+            const resolvedTitle = data.journeyTitle || "Your Journey";
+            const resolvedWhy = data.whyMotivation || data.journeyDescription || "";
+
             if (titleEl && document.activeElement !== titleEl) {
-                titleEl.innerText = data.journeyTitle || "Your Journey";
+                titleEl.innerText = resolvedTitle;
             }
             if (descEl && document.activeElement !== descEl) {
-                descEl.innerText = data.journeyDescription || "";
+                descEl.innerText = data.whyMotivation || data.why || data.journeyDescription || "";
+            }
+            if (whyTitleInput && document.activeElement !== whyTitleInput) {
+                whyTitleInput.value = data.journeyTitle || "";
+            }
+            if (whyDescInput && document.activeElement !== whyDescInput) {
+                whyDescInput.value = resolvedWhy;
+            }
+
+            if (typeof syncChallengeBannerVisibility === 'function') {
+                syncChallengeBannerVisibility(userId);
             }
 
             // Set remaining days display (supports both root targetDate and dynamicGoalData.targetDate + dev simulator)
@@ -200,7 +228,7 @@ async function setupProfileSync(profileId) {
             updateTimelineView(data.currentPhaseIndex || 1);
 
             if (syncBadge) {
-                syncBadge.className = "inline-flex items-center gap-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase";
+                syncBadge.className = "hidden items-center gap-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase";
                 syncBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> <span class="hidden sm:inline">Synced</span>`;
                 syncBadge.title = "Sync Status: Synced";
             }
@@ -342,7 +370,7 @@ function validateOnboardingStep(step) {
         const title = document.getElementById('intake-title').value.trim();
         const goal = document.getElementById('intake-primary-goal').value;
         if (!title || !goal) {
-            alert("Please select a Primary Goal and provide a Flow Title.");
+            alert("Please select a goal type and provide a Goal Title.");
             return false;
         }
     } else if (step === 2) {
@@ -370,14 +398,45 @@ function promptRestartJourney() {
     }
 }
 
+function generateJourneyId(dateStrOverride = null) {
+    const dStr = (dateStrOverride || (typeof formatLocalDateYYYYMMDD === 'function'
+        ? formatLocalDateYYYYMMDD(typeof getAppNow === 'function' ? getAppNow() : new Date())
+        : new Date().toISOString().split('T')[0])).replace(/-/g, '');
+    return `j_${dStr}_${Math.random().toString(36).slice(2, 7)}`;
+}
+window.generateJourneyId = generateJourneyId;
+
+function cancelRestartJourney() {
+    isRestartingJourney = false;
+    const cancelBtn = document.getElementById('onboarding-cancel-restart-btn');
+    if (cancelBtn) cancelBtn.classList.add('hidden');
+    const headingEl = document.getElementById('onboarding-form-heading');
+    const subtextEl = document.getElementById('onboarding-form-subtext');
+    if (headingEl) headingEl.innerText = 'Set Up Your Goal';
+    if (subtextEl) subtextEl.innerText = "Share your target and routine—we'll build your Phases and Flows";
+    const modal = document.getElementById('onboarding-modal');
+    if (modal) modal.classList.add('hidden');
+}
+window.cancelRestartJourney = cancelRestartJourney;
+
 function restartJourney() {
     isRestartingJourney = true;
     closeProfileModal();
     goToOnboardingStep(1); // Reset to step 1
 
+    const cancelBtn = document.getElementById('onboarding-cancel-restart-btn');
+    if (cancelBtn) cancelBtn.classList.remove('hidden');
+    const headingEl = document.getElementById('onboarding-form-heading');
+    const subtextEl = document.getElementById('onboarding-form-subtext');
+    if (headingEl) headingEl.innerText = 'Start Your Next Goal';
+    if (subtextEl) subtextEl.innerText = 'Your athlete profile is saved — update anything that changed and set your next target.';
+
     if (userProfileData) {
         document.getElementById('intake-athlete-id').value = userId;
-        document.getElementById('intake-title').value = userProfileData.journeyTitle || userProfileData.title || "";
+        // Clear previous goal-specific title & description, but preserve enduring Athlete Why
+        document.getElementById('intake-title').value = "";
+        const goalDescEl = document.getElementById('intake-goal-desc');
+        if (goalDescEl) goalDescEl.value = "";
         document.getElementById('intake-why').value = userProfileData.whyMotivation || userProfileData.why || "";
 
         const notesStr = userProfileData.userBaselineNotes || "";
@@ -391,11 +450,11 @@ function restartJourney() {
                 if (sec.startsWith("General: ")) {
                     document.getElementById('intake-general').value = sec.replace("General: ", "").trim();
                 } else if (sec.startsWith("Goals: ")) {
-                    document.getElementById('intake-goals').value = sec.replace("Goals: ", "").trim();
+                    // Leave goal-specific notes fresh for the new goal
+                    document.getElementById('intake-goals').value = "";
                 } else if (sec.startsWith("Limitations: ")) {
                     document.getElementById('intake-limitations').value = sec.replace("Limitations: ", "").trim();
                 } else {
-                    // fallback for old legacy string without labels
                     const current = document.getElementById('intake-general').value;
                     document.getElementById('intake-general').value = current ? current + " " + sec : sec;
                 }
@@ -415,9 +474,9 @@ function restartJourney() {
             document.getElementById('intake-weight').value = "";
         }
 
-        if (userProfileData.targetWeight) {
+        if (userProfileData.weight || userProfileData.targetWeight) {
             toggleWeightTracking(true);
-            document.getElementById('intake-target-weight').value = userProfileData.targetWeight;
+            document.getElementById('intake-target-weight').value = userProfileData.targetWeight || "";
         } else {
             toggleWeightTracking(false);
             document.getElementById('intake-target-weight').value = "";
@@ -461,9 +520,14 @@ function restartJourney() {
         if (userProfileData.dynamicGoalData) {
             if (userProfileData.primaryGoal === 'race') {
                 document.getElementById('intake-target-distance').value = userProfileData.dynamicGoalData.targetDistance || "";
-                document.getElementById('intake-date').value = userProfileData.targetDate || userProfileData.dynamicGoalData.targetDate || "";
-                document.getElementById('intake-current-pace').value = userProfileData.currentEstimated5k || userProfileData.dynamicGoalData.currentPace || "";
-                document.getElementById('intake-goal-pace').value = userProfileData.dynamicGoalData.goalPace || "";
+                // Clear expired past race date & previous goal pace so athlete sets their new race target cleanly
+                document.getElementById('intake-date').value = "";
+                const latestPace = (userProfileData.lastLoggedRaceResult && userProfileData.lastLoggedRaceResult.pace)
+                    || userProfileData.currentEstimated5k
+                    || userProfileData.dynamicGoalData.currentPace
+                    || "";
+                document.getElementById('intake-current-pace').value = latestPace;
+                document.getElementById('intake-goal-pace').value = "";
                 const zipEl = document.getElementById('intake-race-zip');
                 if (zipEl) zipEl.value = userProfileData.raceZipCode || "";
                 const timeEl = document.getElementById('intake-race-time');
@@ -1017,6 +1081,7 @@ async function submitOnboardingForm() {
     const intakeAthleteId = document.getElementById('intake-athlete-id').value.trim();
     const title = document.getElementById('intake-title').value.trim();
     const why = document.getElementById('intake-why').value.trim();
+    const goalDescStr = (document.getElementById('intake-goal-desc')?.value || '').trim();
     const generalStr = document.getElementById('intake-general').value.trim();
     const goalsStr = document.getElementById('intake-goals').value.trim();
     const limitationsStr = document.getElementById('intake-limitations').value.trim();
@@ -1027,9 +1092,10 @@ async function submitOnboardingForm() {
     const minsAvailable = parseInt(document.getElementById('intake-workout-length')?.value) || 45;
     const strength = document.getElementById('intake-strength')?.value || 'runner_specific';
 
+    const combinedGoalNotes = [goalDescStr, goalsStr].filter(Boolean).join(' — ');
     let notesParts = [];
     if (generalStr) notesParts.push(`General: ${generalStr}`);
-    if (goalsStr) notesParts.push(`Goals: ${goalsStr}`);
+    if (combinedGoalNotes) notesParts.push(`Goals: ${combinedGoalNotes}`);
     if (limitationsStr) notesParts.push(`Limitations: ${limitationsStr}`);
     const notes = notesParts.join(" | ");
 
@@ -1111,20 +1177,39 @@ async function submitOnboardingForm() {
     userId = cleanId;
     localStorage.setItem('yf_active_profile', userId);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = typeof formatLocalDateYYYYMMDD === 'function'
+        ? formatLocalDateYYYYMMDD(typeof getAppNow === 'function' ? getAppNow() : new Date())
+        : new Date().toISOString().split('T')[0];
+    const newJourneyId = generateJourneyId(todayStr);
 
-    let coachJourneyComments = `Welcome to your training plan. Your goal is set to ${primaryGoal.toUpperCase()}. We have adapted the initial block to your fitness level (${fitnessLevel}).`;
+    let coachJourneyComments = `Welcome to your training plan. Your goal is set to ${primaryGoal.toUpperCase()}. We have tailored your first Flow to your fitness level (${fitnessLevel}).`;
+
+    const computedBmi = (weight && heightInches > 0)
+        ? parseFloat(((weight / (heightInches * heightInches)) * 703).toFixed(1))
+        : null;
+    const newBmiPoint = (weight && !isNaN(weight))
+        ? { date: new Date().toISOString(), weight: weight, bmi: computedBmi }
+        : null;
+    const existingBmiHistory = (isRestartingJourney && userProfileData && Array.isArray(userProfileData.bmiHistory))
+        ? userProfileData.bmiHistory
+        : [];
+    const preservedBmiHistory = newBmiPoint
+        ? [...existingBmiHistory, newBmiPoint]
+        : existingBmiHistory;
 
     const profilePayload = {
+        currentJourneyId: newJourneyId,
         activeAdjustedGoal: activeAdjustedGoal,
         userBaselineNotes: notes,
+        chronicLimitations: limitationsStr || null,
         title: title,
         why: why,
         desiredWorkoutLength: minsAvailable,
         journeyTitle: title,
-        userBaselineNotes: notes,
+        journeyDescription: goalDescStr || goalsStr || null,
         whyMotivation: why,
         journeyStartDate: todayStr,
+        startingWeight: weight,
         targetDate: dynamicData.targetDate || null,
         raceZipCode: dynamicData.raceZipCode || null,
         raceStartTime: dynamicData.raceStartTime || "08:00",
@@ -1143,25 +1228,44 @@ async function submitOnboardingForm() {
         includeStrength: strength !== 'none',
         strengthType: strength,
         equipmentList: equipmentList,
-        activeAdjustedGoal: activeAdjustedGoal,
         baseline5k: dynamicData.currentPace || "10:00",
+        currentEstimated5k: dynamicData.currentPace || "10:00",
         paceHistory: [
-            { phase: 1, pace: dynamicData.currentPace || "10:00", date: todayStr, label: "Start", index: 0 }
+            { phase: 1, pace: dynamicData.currentPace || "10:00", date: todayStr, label: "Start", index: 0, journeyId: newJourneyId }
         ],
-        bmiHistory: [
-            { date: new Date().toISOString(), weight: weight, bmi: parseFloat(((weight / (heightInches * heightInches)) * 703).toFixed(1)) }
-        ],
+        bmiHistory: preservedBmiHistory,
         medicalAcknowledge: true,
         journeyComments: coachJourneyComments,
         currentPhaseIndex: 1,
         journeyStatus: "pending_review"
     };
 
+    let restartPreviousGoalContext = null;
     try {
         const ticker = document.getElementById('autopilot-loading-ticker');
         if (ticker) ticker.innerText = "Designing macrocycle roadmap...";
         const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
         const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
+        if (isRestartingJourney && userProfileData) {
+            const pastList = Array.isArray(userProfileData.historicalJourneys) ? userProfileData.historicalJourneys : [];
+            const lastPast = pastList.length > 0 ? pastList[pastList.length - 1] : null;
+            const lastRace = userProfileData.lastLoggedRaceResult || null;
+            const debrief = (lastRace && lastRace.raceDebrief) || (lastPast && lastPast.raceDebrief) || null;
+            restartPreviousGoalContext = {
+                journeyId: (lastPast && lastPast.journeyId) || userProfileData.currentJourneyId || null,
+                journeyTitle: (lastPast && lastPast.journeyTitle) || userProfileData.journeyTitle || null,
+                raceDistanceLabel: (lastRace && lastRace.raceDistanceLabel) || (lastPast && lastPast.raceDistanceLabel) || null,
+                baselinePace: (lastPast && lastPast.baselinePace) || userProfileData.baseline5k || null,
+                endingPace: (lastRace && lastRace.pace) || (lastPast && lastPast.endingPace) || userProfileData.currentEstimated5k || null,
+                raceFinishTime: (lastRace && lastRace.finishTimeFormatted) || (lastPast && lastPast.raceFinishTime) || null,
+                weatherSummary: (lastRace && lastRace.weatherSnapshot && lastRace.weatherSnapshot.summaryText) || (lastPast && lastPast.raceWeatherSummary) || null,
+                debriefHeadline: debrief ? debrief.headline : null,
+                forNextTime: debrief && Array.isArray(debrief.forNextTime) ? debrief.forNextTime : [],
+                nextGoalFocus: debrief ? debrief.nextGoalFocus : null,
+                raceMemory: (lastPast && lastPast.raceMemory) || null
+            };
+            cleanProfilePayload.previousGoalContext = restartPreviousGoalContext;
+        }
         const planResult = await generateMacrocyclePlan({ profile: cleanProfilePayload });
         if (targetWeight) {
             document.getElementById('review-target-weight-badge').classList.remove('hidden');
@@ -1191,10 +1295,17 @@ async function submitOnboardingForm() {
     }
 
     try {
+        const prevJourneyId = (isRestartingJourney && userProfileData) ? (userProfileData.currentJourneyId || null) : null;
         if (isRestartingJourney) {
-            // Create archive object from previous journey unless already archived via Graduation Modal
-            if (userProfileData && userProfileData.journeyStatus !== 'completed') {
+            // Create archive object from previous goal unless already archived (e.g. via Goal Summary or Victory Lap)
+            const existingHistory = Array.isArray(userProfileData?.historicalJourneys) ? userProfileData.historicalJourneys : [];
+            const alreadyArchived = existingHistory.some(h =>
+                (prevJourneyId && h.journeyId === prevJourneyId) ||
+                (h.journeyStartDate === (userProfileData?.journeyStartDate || null) && h.journeyTitle === (userProfileData?.journeyTitle || null))
+            );
+            if (userProfileData && userProfileData.journeyStatus !== 'completed' && userProfileData.journeyStatus !== 'recovery_lap' && !alreadyArchived) {
                 const archiveObject = {
+                    journeyId: prevJourneyId,
                     journeyStartDate: userProfileData.journeyStartDate || null,
                     journeyEndDate: new Date().toISOString(),
                     journeyTitle: userProfileData.journeyTitle || null,
@@ -1203,13 +1314,21 @@ async function submitOnboardingForm() {
                     startingWeight: userProfileData.startingWeight || userProfileData.weight || null,
                     endingWeight: weight,
                     baselinePace: userProfileData.baseline5k || null,
-                    endingPace: userProfileData.currentEstimated5k || activeAdjustedGoal || null
+                    endingPace: userProfileData.currentEstimated5k || activeAdjustedGoal || null,
+                    paceHistory: Array.isArray(userProfileData.paceHistory) ? userProfileData.paceHistory : []
                 };
                 profilePayload.historicalJourneys = firebase.firestore.FieldValue.arrayUnion(archiveObject);
             }
+            // Clear stale previous-goal state from root doc (all preserved in historicalJourneys & history/)
+            profilePayload.lastLoggedRaceResult = firebase.firestore.FieldValue.delete();
+            profilePayload.raceSkippedForCurrentJourney = firebase.firestore.FieldValue.delete();
+            profilePayload.victoryLapTotalWeeks = firebase.firestore.FieldValue.delete();
+            profilePayload.victoryLapCurrentWeek = firebase.firestore.FieldValue.delete();
             profilePayload.raceWeekPlaybook = firebase.firestore.FieldValue.delete();
             profilePayload.raceWeekChecklistState = firebase.firestore.FieldValue.delete();
             profilePayload.raceDayChecklistState = firebase.firestore.FieldValue.delete();
+            profilePayload.emergencyOverrideNotes = firebase.firestore.FieldValue.delete();
+            profilePayload.gatewayOverrideNotes = firebase.firestore.FieldValue.delete();
 
             await userDocRef.update(profilePayload);
             const batchArchive = db.batch();
@@ -1217,7 +1336,8 @@ async function submitOnboardingForm() {
             activePhaseSnapshot.forEach(doc => {
                 const w = doc.data();
                 if (w.completed) {
-                    batchArchive.set(userDocRef.collection("history").doc(w.id), w);
+                    const archivedDoc = (!w.journeyId && prevJourneyId) ? { ...w, journeyId: prevJourneyId } : w;
+                    batchArchive.set(userDocRef.collection("history").doc(w.id), archivedDoc);
                 }
                 batchArchive.delete(userDocRef.collection("active_phase").doc(w.id));
             });
@@ -1229,13 +1349,31 @@ async function submitOnboardingForm() {
         let p1Workouts = [];
         try {
             const ticker = document.getElementById('autopilot-loading-ticker');
-            if (ticker) ticker.innerText = "Designing initial workout block...";
+            if (ticker) ticker.innerText = "Designing your first Flow...";
             const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock');
-            const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
+
+            let blockProfile = JSON.parse(JSON.stringify(profilePayload));
+            let blockHistory = [];
+            let blockMetrics = null;
+
+            if (isRestartingJourney && typeof buildEliteCoachPayload === 'function') {
+                const prevBits = [];
+                if (restartPreviousGoalContext?.journeyTitle) prevBits.push(`Previous goal: "${restartPreviousGoalContext.journeyTitle}"`);
+                if (restartPreviousGoalContext?.raceFinishTime) prevBits.push(`Last race: ${restartPreviousGoalContext.raceDistanceLabel || 'Race'} in ${restartPreviousGoalContext.raceFinishTime} (${restartPreviousGoalContext.endingPace || ''}/mi)`);
+                if (restartPreviousGoalContext?.raceMemory) prevBits.push(`Reflection: "${restartPreviousGoalContext.raceMemory}"`);
+                const transitionNote = `New Goal Week 1 launch. ${prevBits.join(' • ')}. Review recent workout history dates and ease Week 1 back in safely if the athlete took a break since their last activity.`;
+                const eliteCtx = await buildEliteCoachPayload(userDocRef, [], blockProfile, transitionNote);
+                blockProfile = eliteCtx.cleanProfile;
+                if (restartPreviousGoalContext) blockProfile.previousGoalContext = restartPreviousGoalContext;
+                blockHistory = eliteCtx.cleanHistory || [];
+                blockMetrics = eliteCtx.trainingMetrics || null;
+            }
+
             const aiResult = await generateWorkoutBlock({
                 phaseIndex: 1,
-                profile: cleanProfilePayload,
-                history: []
+                profile: blockProfile,
+                history: blockHistory,
+                ...(blockMetrics ? { trainingMetrics: blockMetrics } : {})
             });
             p1Workouts = aiResult.data.workouts || getPhase1DefaultWorkouts();
             const strengthGuides = aiResult.data.strengthGuides || [];
@@ -1257,7 +1395,8 @@ async function submitOnboardingForm() {
 
         const batch = db.batch();
         p1Workouts.forEach((w) => {
-            batch.set(userDocRef.collection("active_phase").doc(w.id), w);
+            const stamped = { ...w, journeyId: newJourneyId };
+            batch.set(userDocRef.collection("active_phase").doc(w.id), stamped);
         });
         await batch.commit();
         isRestartingJourney = false;

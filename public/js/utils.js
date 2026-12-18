@@ -290,6 +290,17 @@ function initMotivationPopup(forceShow = false) {
     const textEl = document.getElementById('motivation-text');
     if (!container || !textEl) return;
 
+    // 1-Banner Launch Budget: suppress automatic motivation popup when higher-priority Home banners are visible
+    if (!forceShow) {
+        const isVisible = (id) => {
+            const el = document.getElementById(id);
+            return el && !el.classList.contains('hidden');
+        };
+        if (isVisible('race-week-entry-banner') || isVisible('race-day-live-checklist-container') || isVisible('home-weight-reminder-banner')) {
+            return;
+        }
+    }
+
     const lastShown = localStorage.getItem('motivationLastShown');
     const now = Date.now();
     const oneWeek = 7 * 24 * 60 * 60 * 1000;
