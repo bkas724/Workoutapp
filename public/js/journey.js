@@ -1562,10 +1562,19 @@ window.openJourneyGraduationModal = async function (options = {}) {
         <!-- 5. CHOOSE YOUR NEXT PATH -->
         <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
             <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400 block text-center">What&rsquo;s Next</span>
+            ${(() => {
+                const daysAgo = typeof getDaysSinceRaceCompleted === 'function'
+                    ? getDaysSinceRaceCompleted(userProfileData, activeWorkouts, historyWorkouts)
+                    : null;
+                const isPostBreak = daysAgo !== null && daysAgo >= 14;
+                const vlSubtitle = isPostBreak
+                    ? `Race was ~${Math.round(daysAgo / 7)} wks ago — gentle ease-back Flow to wake up your legs before your next Goal.`
+                    : 'Light recovery Flow while you decide your next Goal.';
+                return `
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
                 <div onclick="startVictoryLapBlock(window.selectedVictoryLapWeeks)" class="p-3.5 rounded-2xl bg-slate-950/80 hover:bg-emerald-950/35 border border-emerald-500/35 transition-all cursor-pointer space-y-1.5">
                     <div class="flex items-center justify-between gap-1">
-                        <span class="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Recommended</span>
+                        <span class="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">${isPostBreak ? 'Ease Back' : 'Recommended'}</span>
                         <div class="flex items-center gap-1" onclick="event.stopPropagation()">
                             ${[1, 2, 3].map(n => `
                                 <button type="button" id="vl-wk-pill-${n}" onclick="selectVictoryLapWeeks(${n}, event)" class="${n === defWks ? 'px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-black text-[10px] cursor-pointer transition-all' : 'px-2 py-0.5 rounded-md bg-slate-900 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer transition-all'}">${n}w</button>
@@ -1573,19 +1582,20 @@ window.openJourneyGraduationModal = async function (options = {}) {
                         </div>
                     </div>
                     <span id="vl-card-title" class="block text-sm font-bold text-white">${defWks}-Week Victory Lap</span>
-                    <span class="block text-[11px] text-slate-400 leading-snug">Light recovery Flow while you decide your next Goal.</span>
+                    <span class="block text-[11px] text-slate-400 leading-snug">${vlSubtitle}</span>
                 </div>
-                <button onclick="startNextQuestFromGraduation()" class="p-3.5 rounded-2xl bg-slate-950/80 hover:bg-slate-800/90 border border-slate-700 hover:border-slate-500 transition-all cursor-pointer space-y-1.5 text-left">
-                    <span class="inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Next Target</span>
+                <button onclick="startNextQuestFromGraduation()" class="p-3.5 rounded-2xl bg-slate-950/80 hover:bg-slate-800/90 border ${isPostBreak ? 'border-indigo-500/50' : 'border-slate-700'} hover:border-indigo-400 transition-all cursor-pointer space-y-1.5 text-left">
+                    <span class="inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isPostBreak ? 'bg-indigo-500/20 text-indigo-300' : 'bg-slate-800 text-slate-300'}">${isPostBreak ? 'Recommended' : 'Next Target'}</span>
                     <span class="block text-sm font-bold text-white">Start Next Goal</span>
                     <span class="block text-[11px] text-slate-400 leading-snug">Pre-filled with your updated fitness &amp; race debrief.</span>
                 </button>
-                <button onclick="enterMaintenanceFlow()" class="p-3.5 rounded-2xl bg-slate-950/80 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-600 transition-all cursor-pointer space-y-1.5 text-left">
-                    <span class="inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900 text-slate-400 border border-slate-800">Open-Ended</span>
-                    <span class="block text-sm font-bold text-white">Maintenance Flow</span>
-                    <span class="block text-[11px] text-slate-400 leading-snug">Relaxed ongoing Flow with no race deadline.</span>
+                <button onclick="enterOpenFlow()" class="p-3.5 rounded-2xl bg-slate-950/80 hover:bg-teal-950/30 border border-slate-800 hover:border-teal-500/40 transition-all cursor-pointer space-y-1.5 text-left">
+                    <span class="inline-block text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">Open-Ended</span>
+                    <span class="block text-sm font-bold text-white">Open Flow</span>
+                    <span class="block text-[11px] text-slate-400 leading-snug">Rolling weekly Flows tailored to your Why, ability &amp; schedule — no deadline.</span>
                 </button>
-            </div>
+            </div>`;
+            })()}
         </div>
     `;
 
@@ -1615,42 +1625,77 @@ window.startNextQuestFromGraduation = function () {
     }
 };
 
-window.enterMaintenanceFlow = async function () {
+window.enterOpenFlow = async function (steeringFocus = 'balanced') {
     if (!userId || !db) return;
     closeJourneyGraduationModal();
     const todayStr = typeof formatLocalDateYYYYMMDD === 'function'
         ? formatLocalDateYYYYMMDD(typeof getAppNow === 'function' ? getAppNow() : new Date())
         : new Date().toISOString().split('T')[0];
-    const newJourneyId = typeof generateJourneyId === 'function'
-        ? generateJourneyId(todayStr)
-        : `j_${todayStr.replace(/-/g, '')}_${Math.random().toString(36).slice(2, 7)}`;
+    const newJourneyId = `open_${todayStr.replace(/-/g, '')}_${Math.random().toString(36).slice(2, 7)}`;
+
+    const firestoreUpdates = {
+        currentJourneyId: newJourneyId,
+        journeyStartDate: todayStr,
+        primaryGoal: 'open_flow',
+        journeyStatus: 'open_flow',
+        journeyTitle: 'Open Flow',
+        journeyDescription: 'Rolling weekly Flows tailored to your Athlete Why and schedule.',
+        macrocyclePlan: [],
+        openFlowBlocksCompleted: 0,
+        currentPhaseIndex: 1,
+        blocksCompletedInPhase: 0,
+        targetDate: firebase.firestore.FieldValue.delete(),
+        'dynamicGoalData.targetDate': firebase.firestore.FieldValue.delete(),
+        raceWeekPlaybook: firebase.firestore.FieldValue.delete(),
+        raceWeekChecklistState: firebase.firestore.FieldValue.delete(),
+        raceDayChecklistState: firebase.firestore.FieldValue.delete(),
+        lastLoggedRaceResult: firebase.firestore.FieldValue.delete(),
+        raceSkippedForCurrentJourney: firebase.firestore.FieldValue.delete(),
+        victoryLapTotalWeeks: firebase.firestore.FieldValue.delete(),
+        victoryLapCurrentWeek: firebase.firestore.FieldValue.delete(),
+        journeyComments: 'Open Flow active — rolling weekly sessions tailored to your Athlete Why, ability, schedule, and weekly rhythm.'
+    };
+
     try {
-        await db.collection('users').doc(userId).update({
-            currentJourneyId: newJourneyId,
-            journeyStartDate: todayStr,
-            primaryGoal: 'health',
-            journeyTitle: 'Maintenance Flow',
-            journeyDescription: 'Relaxed ongoing rhythm with no race deadline.',
-            targetDate: firebase.firestore.FieldValue.delete(),
-            'dynamicGoalData.targetDate': firebase.firestore.FieldValue.delete(),
-            raceWeekPlaybook: firebase.firestore.FieldValue.delete(),
-            raceWeekChecklistState: firebase.firestore.FieldValue.delete(),
-            raceDayChecklistState: firebase.firestore.FieldValue.delete(),
-            lastLoggedRaceResult: firebase.firestore.FieldValue.delete(),
-            raceSkippedForCurrentJourney: firebase.firestore.FieldValue.delete(),
-            victoryLapTotalWeeks: firebase.firestore.FieldValue.delete(),
-            victoryLapCurrentWeek: firebase.firestore.FieldValue.delete(),
-            journeyStatus: 'active',
-            journeyComments: 'Transitioned into relaxed Maintenance Flow — consistent movement with zero deadline pressure.'
-        });
-        if (typeof proceedToNextPhase === 'function') {
+        await db.collection('users').doc(userId).update(firestoreUpdates);
+
+        // Sync in-memory profile immediately so generateOpenFlowBlock uses clean Open Flow state
+        if (typeof userProfileData !== 'undefined' && userProfileData) {
+            userProfileData.currentJourneyId = newJourneyId;
+            userProfileData.journeyStartDate = todayStr;
+            userProfileData.primaryGoal = 'open_flow';
+            userProfileData.journeyStatus = 'open_flow';
+            userProfileData.journeyTitle = 'Open Flow';
+            userProfileData.journeyDescription = 'Rolling weekly Flows tailored to your Athlete Why and schedule.';
+            userProfileData.macrocyclePlan = [];
+            userProfileData.openFlowBlocksCompleted = 0;
+            userProfileData.currentPhaseIndex = 1;
+            userProfileData.blocksCompletedInPhase = 0;
+            delete userProfileData.targetDate;
+            if (userProfileData.dynamicGoalData) delete userProfileData.dynamicGoalData.targetDate;
+            delete userProfileData.lastLoggedRaceResult;
+            delete userProfileData.raceSkippedForCurrentJourney;
+            delete userProfileData.victoryLapTotalWeeks;
+            delete userProfileData.victoryLapCurrentWeek;
+        }
+
+        if (typeof syncHomeHeaderTitle === 'function') {
+            syncHomeHeaderTitle(userProfileData);
+        }
+        if (typeof updateTimelineView === 'function') {
+            updateTimelineView(1);
+        }
+        if (typeof generateOpenFlowBlock === 'function') {
+            await generateOpenFlowBlock(steeringFocus);
+        } else if (typeof proceedToNextPhase === 'function') {
             proceedToNextPhase();
         }
     } catch (err) {
-        console.error('Maintenance flow error:', err);
-        alert('Could not switch to Maintenance Flow: ' + err.message);
+        console.error('Open Flow transition error:', err);
+        alert('Could not switch to Open Flow: ' + err.message);
     }
 };
+window.enterMaintenanceFlow = window.enterOpenFlow;
 
 window.openPastJourneysModal = function () {
     const modal = document.getElementById('past-journeys-modal');

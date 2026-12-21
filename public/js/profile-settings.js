@@ -82,6 +82,36 @@ function openProfileModal() {
                     dietaryNotesEl.value = (userProfileData && userProfileData.dietaryPreferences) || "";
                 }
 
+                const secGoalSection = document.getElementById('modal-secondary-goal-section');
+                if (secGoalSection) {
+                    const eligible = typeof isSecondaryGoalEligible === 'function'
+                        ? isSecondaryGoalEligible(userProfileData)
+                        : ['intermediate', 'advanced'].includes((userProfileData?.fitnessLevel || '').toLowerCase());
+                    secGoalSection.classList.toggle('hidden', !eligible);
+                    if (eligible) {
+                        const sg = userProfileData.secondaryGoal || {};
+                        const sgToggle = document.getElementById('modal-sec-goal-toggle');
+                        const sgPreset = document.getElementById('modal-sec-goal-preset');
+                        const sgLabel = document.getElementById('modal-sec-goal-label');
+                        const sgNotes = document.getElementById('modal-sec-goal-notes');
+                        if (sgToggle) sgToggle.checked = Boolean(sg.enabled);
+                        if (typeof toggleModalSecondaryGoalUI === 'function') toggleModalSecondaryGoalUI(Boolean(sg.enabled));
+                        if (sgPreset) sgPreset.value = sg.preset || 'vertical_jump';
+                        if (sgLabel) sgLabel.value = sg.label || '';
+                        if (sgNotes) sgNotes.value = sg.notes || '';
+                    }
+                }
+
+                const healthDateSection = document.getElementById('modal-health-target-date-section');
+                if (healthDateSection) {
+                    const isHealth = userProfileData && userProfileData.primaryGoal === 'health';
+                    healthDateSection.classList.toggle('hidden', !isHealth);
+                    if (isHealth) {
+                        const hdEl = document.getElementById('modal-health-target-date');
+                        if (hdEl) hdEl.value = (typeof getProfileTargetDate === 'function' ? getProfileTargetDate(userProfileData) : userProfileData.targetDate) || "";
+                    }
+                }
+
                 const raceSettingsSection = document.getElementById('modal-race-logistics-section');
                 if (raceSettingsSection) {
                     const isRace = userProfileData && userProfileData.primaryGoal === 'race';
@@ -157,6 +187,32 @@ function saveProfileModal() {
                     if (modalDateEl && modalDateEl.value.trim()) {
                         updates.targetDate = modalDateEl.value.trim();
                         updates["dynamicGoalData.targetDate"] = modalDateEl.value.trim();
+                    }
+                } else if (userProfileData && userProfileData.primaryGoal === 'health') {
+                    const hdEl = document.getElementById('modal-health-target-date');
+                    if (hdEl) {
+                        const hdVal = hdEl.value.trim();
+                        updates.targetDate = hdVal || null;
+                        updates["dynamicGoalData.targetDate"] = hdVal || null;
+                    }
+                }
+
+                const eligibleForSecGoal = typeof isSecondaryGoalEligible === 'function'
+                    ? isSecondaryGoalEligible(userProfileData)
+                    : ['intermediate', 'advanced'].includes((userProfileData?.fitnessLevel || '').toLowerCase());
+                if (eligibleForSecGoal) {
+                    const sgToggle = document.getElementById('modal-sec-goal-toggle');
+                    const sgPreset = document.getElementById('modal-sec-goal-preset');
+                    const sgLabel = document.getElementById('modal-sec-goal-label');
+                    const sgNotes = document.getElementById('modal-sec-goal-notes');
+                    if (sgToggle) {
+                        updates.secondaryGoal = {
+                            enabled: Boolean(sgToggle.checked),
+                            preset: sgPreset ? sgPreset.value : 'vertical_jump',
+                            label: (sgLabel ? sgLabel.value.trim() : '') || '',
+                            notes: sgNotes ? sgNotes.value.trim() : ''
+                        };
+                        if (userProfileData) userProfileData.secondaryGoal = updates.secondaryGoal;
                     }
                 }
                 if (userProfileData) {
@@ -289,39 +345,57 @@ async function refreshAITimelineDetails() {
                     btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Refreshing...`;
                     btn.disabled = true;
                 }
-                const upgradeMacrocycleDescriptions = firebase.functions().httpsCallable('upgradeMacrocycleDescriptions');
 
-                let planToUpgrade = [];
-                if (userProfileData && userProfileData.macrocyclePlan && userProfileData.macrocyclePlan.length > 0) {
-                    planToUpgrade = userProfileData.macrocyclePlan;
+                const existingPlan = (userProfileData && Array.isArray(userProfileData.macrocyclePlan)) ? userProfileData.macrocyclePlan : [];
+                const isGenericFallback = existingPlan.length === 0 || existingPlan.some(p =>
+                    p && (p.theme === 'Foundation & Consistency' || p.theme === 'Speed Induction Foundations')
+                );
+
+                let data = null;
+                if (isGenericFallback) {
+                    const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
+                    const cleanProfile = JSON.parse(JSON.stringify(userProfileData || {}));
+                    const result = await generateMacrocyclePlan({ profile: cleanProfile });
+                    data = result.data;
                 } else {
-                    throw new Error("No macrocycle plan exists to upgrade.");
+                    const upgradeMacrocycleDescriptions = firebase.functions().httpsCallable('upgradeMacrocycleDescriptions');
+                    const result = await upgradeMacrocycleDescriptions({
+                        macrocyclePlan: existingPlan
+                    });
+                    data = result.data;
                 }
 
-                const result = await upgradeMacrocycleDescriptions({
-                    macrocyclePlan: planToUpgrade
-                });
+                if (!data || !Array.isArray(data.macrocyclePlan) || data.macrocyclePlan.length === 0) {
+                    throw new Error("Invalid response from AI");
+                }
 
-                const data = result.data;
-                if (!data || !data.macrocyclePlan) throw new Error("Invalid response from AI");
+                const normalizedPlan = data.macrocyclePlan.map((stage, idx) => ({
+                    ...stage,
+                    phase: stage.phase || (idx + 1),
+                    description: stage.description || stage.detailedDescription || stage.simpleDescription || ''
+                }));
 
                 const profileRef = db.collection("users").doc(userId);
-                await profileRef.update({
-                    macrocyclePlan: data.macrocyclePlan
-                });
+                const updates = { macrocyclePlan: normalizedPlan };
+                if (data.overarchingTheme) updates.overarchingTheme = data.overarchingTheme;
+                if (Array.isArray(data.processGoals)) updates.processGoals = data.processGoals;
+                if (Array.isArray(data.letsBeReal)) updates.letsBeReal = data.letsBeReal;
 
-                userProfileData.macrocyclePlan = data.macrocyclePlan;
+                await profileRef.update(updates);
+
+                userProfileData.macrocyclePlan = normalizedPlan;
+                if (data.overarchingTheme) userProfileData.overarchingTheme = data.overarchingTheme;
                 updateTimelineView(userProfileData.currentPhaseIndex || 1);
 
                 closeProfileModal();
-                alert("AI Timeline Details successfully refreshed!");
+                alert("AI Timeline Phases successfully refreshed!");
                 if (btn) {
                     btn.innerHTML = `<i class="fa-solid fa-timeline"></i> Refresh AI Timeline Details`;
                     btn.disabled = false;
                 }
             } catch (err) {
                 console.error("Failed to refresh AI Timeline Details:", err);
-                alert("Failed to refresh AI Timeline Details.");
+                alert("Failed to refresh AI Timeline Details: " + (err.message || "Unknown error"));
                 const btn = document.getElementById('btn-refresh-timeline');
                 if (btn) {
                     btn.innerHTML = `<i class="fa-solid fa-timeline"></i> Refresh AI Timeline Details`;

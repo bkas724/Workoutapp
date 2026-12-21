@@ -72,4 +72,8 @@ node_modules/
 .emulator-snapshot/
 .emulator-data/
 functions/.secret.local
+
+# Personal GPX / TCX watch exports
+Context/*.gpx
+Context/*.tcx
 Context/20261126_080307.gpx

@@ -34,7 +34,7 @@ function buildActivePhaseHTML() {
                         </div>
                         <h3 class="text-white font-bold text-lg">Flow Complete</h3>
                         <p class="text-slate-400 text-sm max-w-sm">You have no active activities. Generate your next Flow to keep moving toward your goal.</p>
-                        <button onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="mt-2 bg-indigo-500 hover:bg-indigo-400 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-[0_0_20px_rgba(99,102,241,0.2)]">
+                        <button onclick="openCheckoutGatewayModal()" class="mt-2 bg-indigo-500 hover:bg-indigo-400 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-[0_0_20px_rgba(99,102,241,0.2)] cursor-pointer">
                             <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Generate Next Flow
                         </button>
                     </div>
@@ -93,8 +93,7 @@ function buildActivePhaseHTML() {
             return 0;
         });
 
-        const hasRest = dayWorkouts.some(w => w.type === 'rest');
-        const canAddSecondary = dayWorkouts.length === 1 && !hasRest;
+        const canAddSecondary = dayWorkouts.length < 3;
         const isTodayDay = currentTodaySeq !== null && Number(day) === Number(currentTodaySeq);
 
         let dayHTML = `<div class="mb-6 border-b border-slate-800/60 pb-5 last:border-b-0 last:pb-0">`;
@@ -322,9 +321,9 @@ function renderNextActivityCard() {
                         <span class="block text-sm">🚀 Start Next Goal</span>
                         <span class="text-[10px] text-slate-400 font-normal">Pre-filled with your new fitness</span>
                     </button>
-                    <button onclick="enterMaintenanceFlow()" class="p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold text-left cursor-pointer">
-                        <span class="block text-sm">♾️ Maintenance Flow</span>
-                        <span class="text-[10px] text-slate-400 font-normal">Relaxed rhythm, no deadline</span>
+                    <button onclick="enterOpenFlow()" class="p-3 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/30 text-teal-200 font-extrabold text-left cursor-pointer">
+                        <span class="block text-sm">♾️ Open Flow</span>
+                        <span class="text-[10px] text-slate-400 font-normal">Rolling Flows, no deadline</span>
                     </button>
                 </div>
             </div>`;
@@ -396,6 +395,33 @@ function renderNextActivityCard() {
 
         const shouldGraduate = typeof isFinalJourneyBlockComplete === 'function' && isFinalJourneyBlockComplete(userProfileData, activePhaseWorkouts);
         if (shouldGraduate) {
+            if (userProfileData?.journeyStatus === 'recovery_lap') {
+                return `
+                    <div class="${isSameDayCompletion ? 'mt-6 ' : ''}p-5 md:p-6 bg-gradient-to-br from-slate-900 to-emerald-950/35 border border-emerald-500/40 rounded-2xl shadow-xl space-y-4">
+                        <div class="flex flex-col md:flex-row items-center md:items-start justify-between gap-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xl shrink-0">
+                                    <i class="fa-solid fa-leaf"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-xl font-extrabold text-white tracking-tight">Victory Lap Complete! 🌿</h2>
+                                    <p class="text-xs text-slate-300 mt-1">Your body is refreshed and ready. Roll into Open Flow or set your next Goal whenever you're ready.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-800/80">
+                            <button onclick="enterOpenFlow()" class="flex-1 sm:flex-initial bg-teal-600 hover:bg-teal-500 text-white font-black py-2.5 px-5 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-infinity"></i> Continue in Open Flow
+                            </button>
+                            <button onclick="startNextQuestFromGraduation()" class="flex-1 sm:flex-initial bg-indigo-600 hover:bg-indigo-500 text-white font-black py-2.5 px-5 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-bullseye"></i> Start Next Goal
+                            </button>
+                            <button onclick="openJourneyGraduationModal({ previewOnly: true })" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs border border-slate-700 cursor-pointer">
+                                View Goal Summary
+                            </button>
+                        </div>
+                    </div>`;
+            }
             return `
                 <div class="${isSameDayCompletion ? 'mt-6 ' : ''}flex flex-col md:flex-row items-center md:items-start justify-between w-full gap-4 p-5 md:p-6 bg-gradient-to-br from-slate-900 to-amber-950/35 border border-amber-500/40 rounded-2xl shadow-xl">
                     <div class="flex items-center gap-4">
@@ -403,7 +429,7 @@ function renderNextActivityCard() {
                             <i class="fa-solid fa-trophy"></i>
                         </div>
                         <div>
-                            <h2 class="text-xl font-extrabold text-white tracking-tight">${userProfileData?.journeyStatus === 'recovery_lap' ? 'Victory Lap Complete! 🌿' : 'Goal Complete! 🏆'}</h2>
+                            <h2 class="text-xl font-extrabold text-white tracking-tight">Goal Complete! 🏆</h2>
                             <p class="text-xs text-slate-300 mt-1">You reached the finish line! Celebrate your progression and choose what comes next.</p>
                         </div>
                     </div>
@@ -424,7 +450,7 @@ function renderNextActivityCard() {
                         <p class="text-xs text-slate-300 mt-1">${isSameDayCompletion ? 'Great job completing today\'s activity. Your next Flow will begin <strong class="text-amber-400">Tomorrow</strong>.' : 'Great job finishing your Flow. Ask Coach for your next Flow.'}</p>
                     </div>
                 </div>
-                <button id="gen-next-phase-btn-home" onclick="document.getElementById('checkout-gateway-modal').classList.remove('hidden')" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer">
+                <button id="gen-next-phase-btn-home" onclick="openCheckoutGatewayModal()" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-md whitespace-nowrap flex items-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Next Flow
                 </button>
             </div>`;
@@ -981,9 +1007,14 @@ function renderNextActivityCard() {
                                             <i class="fa-solid fa-bolt text-[10px]"></i> Pull Next Workout
                                         </button>` : '';
                                     })()}
+                                    ${nextStep.isRecurringAnchor ? `
+                                    <button type="button" onclick="event.stopPropagation(); handleSkippedAnchorWorkout('${nextStep.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 hover:text-amber-200 border border-amber-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                        <i class="fa-solid fa-forward-step text-[10px]"></i> Skipped this week
+                                    </button>
+                                    ` : ''}
                                 </div>
-                                <button type="button" onclick="event.stopPropagation(); openAddActivityModal(${nextStep.sequenceOrder || 1})" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                    <i class="fa-solid fa-plus text-[10px]"></i> Add Activity
+                                <button type="button" onclick="event.stopPropagation(); openAddActivityModal(${nextStep.sequenceOrder || 1}, { defaultTab: 'log', askCoach: true })" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> Did Another Activity?
                                 </button>
                             </div>
                         </div>
@@ -1276,6 +1307,29 @@ function renderNextActivityCard() {
                     <i class="fa-solid fa-bolt text-[10px]"></i> Feeling fresh? Start Next Workout Today
                 </button>
             </div>`;
+    }
+
+    // Safe Post-Completion Optional Energy Stack (ONLY after checking off the first workout following a gapDays >= 2 pause)
+    if (isSlateFullyCompleted && !isBlockFullyFinished && dailySlate.length === 1 && dailySlate[0].type !== 'rest') {
+        const completedToday = dailySlate[0];
+        const priorGapDays = computePreTodayPauseGapDays(todayLocalStr, activePhaseWorkouts, typeof cachedHistoryWorkouts !== 'undefined' ? cachedHistoryWorkouts : []);
+        if (priorGapDays >= 2) {
+            const stackCandidate = findSafeEnergyStackCandidate(completedToday, activePhaseWorkouts, renderSequenceOrder);
+            if (stackCandidate) {
+                const durChip = stackCandidate.targetDuration ? `${stackCandidate.targetDuration}m` : (getDisplayDuration(stackCandidate) || '');
+                const labelBit = durChip ? `${stackCandidate.workoutTitle} • ${durChip}` : stackCandidate.workoutTitle;
+                htmlAccumulator += `
+                    <div id="optional-energy-stack-chip" class="mt-4 p-3.5 rounded-2xl bg-emerald-950/25 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                        <div class="text-slate-200 leading-relaxed">
+                            <span class="font-extrabold text-emerald-300">Feeling good after that one?</span> Optionally pull <strong class="text-white">${labelBit}</strong> from Day ${stackCandidate.sequenceOrder} to do today, or call it a win!
+                        </div>
+                        <button type="button" id="btn-energy-stack-pull" onclick="pullComplementaryWorkoutToToday('${stackCandidate.id}', ${renderSequenceOrder})"
+                            class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 font-extrabold text-xs transition-all cursor-pointer shrink-0 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt text-[10px]"></i> Pull to Today
+                        </button>
+                    </div>`;
+            }
+        }
     }
     if (isSlateFullyCompleted && renderSequenceOrder === (lastCompletedStep ? lastCompletedStep.sequenceOrder : null)) {
         // Find next available sequence
@@ -1711,3 +1765,123 @@ function getCheckpointIndex(phase, activityId) {
     }
     return -1;
 }
+
+// =========================================================================
+// PHASE 2: SAFE POST-COMPLETION OPTIONAL ENERGY STACK
+// =========================================================================
+function computePreTodayPauseGapDays(todayLocalStr, activeWorkouts = [], historyWorkouts = []) {
+    if (!todayLocalStr) return 0;
+    const todayDate = typeof parseLocalDate === 'function' ? parseLocalDate(todayLocalStr) : new Date(todayLocalStr);
+    if (!todayDate || isNaN(todayDate.getTime())) return 0;
+    const todayMid = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
+
+    const priorDates = [];
+    const collect = (list) => {
+        if (!Array.isArray(list)) return;
+        list.forEach(w => {
+            if (!w || !w.completed || !w.dateExecuted) return;
+            if (w.autoCompletedRest) return; // Don't mask the real pause with auto-checked rest days
+            const dStr = String(w.dateExecuted).slice(0, 10);
+            if (dStr < todayLocalStr) priorDates.push(dStr);
+        });
+    };
+    collect(activeWorkouts);
+    collect(historyWorkouts);
+
+    if (priorDates.length === 0) return 0;
+    priorDates.sort();
+    const latestPriorStr = priorDates[priorDates.length - 1];
+    const prevDate = typeof parseLocalDate === 'function' ? parseLocalDate(latestPriorStr) : new Date(latestPriorStr);
+    if (!prevDate || isNaN(prevDate.getTime())) return 0;
+    const prevMid = new Date(prevDate.getFullYear(), prevDate.getMonth(), prevDate.getDate());
+    return Math.round((todayMid.getTime() - prevMid.getTime()) / 86400000);
+}
+window.computePreTodayPauseGapDays = computePreTodayPauseGapDays;
+
+function findSafeEnergyStackCandidate(completedToday, activeWorkouts = [], renderSequenceOrder = 1) {
+    if (!completedToday || !Array.isArray(activeWorkouts)) return null;
+
+    // Never offer stacking after a high-effort (Z-4+) session
+    const isHard = typeof isHardIntensityWorkout === 'function'
+        ? isHardIntensityWorkout(completedToday)
+        : (Number(completedToday.targetRPE) >= 4 || Boolean(completedToday.isSpeedWorkout) || Boolean(completedToday.isBenchmark));
+    if (isHard || Number(completedToday.effortZone || 0) >= 4 || Number(completedToday.rpeScore || 0) >= 8) {
+        return null;
+    }
+
+    const todayType = (completedToday.actualActivityType || completedToday.type || '').toLowerCase();
+    const cardioTypes = new Set(['run', 'easy', 'long', 'recovery', 'base', 'aerobic', 'fast', 'tempo', 'interval', 'walk', 'bike', 'swim', 'sport']);
+    const strengthTypes = new Set(['strength', 'core']);
+    const mobilityTypes = new Set(['yoga', 'stretching']);
+
+    const isTodayCardio = cardioTypes.has(todayType);
+    const isTodayStrength = strengthTypes.has(todayType);
+
+    const laterCandidates = activeWorkouts
+        .filter(w => !w.completed && w.type !== 'rest' && Number(w.sequenceOrder) > Number(renderSequenceOrder))
+        .sort((a, b) => Number(a.sequenceOrder) - Number(b.sequenceOrder));
+
+    for (const cand of laterCandidates) {
+        const candHard = typeof isHardIntensityWorkout === 'function'
+            ? isHardIntensityWorkout(cand)
+            : (Number(cand.targetRPE) >= 4 || Boolean(cand.isSpeedWorkout) || Boolean(cand.isBenchmark));
+        if (candHard) continue; // NEVER stack a Z-4+ hard session
+
+        const ct = (cand.type || '').toLowerCase();
+        if (isTodayCardio) {
+            // Cardio completed -> ONLY offer Strength or Mobility (NEVER a second run/cardio!)
+            if (strengthTypes.has(ct) || mobilityTypes.has(ct)) return cand;
+        } else if (isTodayStrength) {
+            // Strength completed -> ONLY offer low/moderate Easy/Walk/Mobility (NEVER another strength or hard run!)
+            if ((ct === 'easy' || ct === 'recovery' || ct === 'walk' || ct === 'bike' || mobilityTypes.has(ct)) && Number(cand.targetRPE || 2) <= 2) {
+                return cand;
+            }
+        } else if (mobilityTypes.has(todayType)) {
+            if ((ct === 'easy' || ct === 'walk' || ct === 'strength' || ct === 'core') && Number(cand.targetRPE || 2) <= 3) {
+                return cand;
+            }
+        }
+    }
+    return null;
+}
+window.findSafeEnergyStackCandidate = findSafeEnergyStackCandidate;
+
+async function pullComplementaryWorkoutToToday(workoutId, targetSeq) {
+    if (!db || !userId || !Array.isArray(activePhaseWorkouts)) return;
+    const cand = activePhaseWorkouts.find(w => w.id === workoutId && !w.completed);
+    if (!cand) return;
+
+    const oldSeq = Number(cand.sequenceOrder);
+    const destSeq = Number(targetSeq) || 1;
+    if (oldSeq === destSeq) return;
+
+    const othersOnOldSeq = activePhaseWorkouts.filter(w => w.id !== cand.id && Number(w.sequenceOrder) === oldSeq);
+    const leavesOldSeqEmpty = othersOnOldSeq.length === 0;
+
+    try {
+        const batch = db.batch();
+        const phaseRef = db.collection('users').doc(userId).collection('active_phase');
+
+        cand.sequenceOrder = destSeq;
+        batch.update(phaseRef.doc(cand.id), { sequenceOrder: destSeq });
+
+        if (leavesOldSeqEmpty) {
+            activePhaseWorkouts.forEach(w => {
+                if (w.id !== cand.id && Number(w.sequenceOrder) > oldSeq) {
+                    const shifted = Number(w.sequenceOrder) - 1;
+                    w.sequenceOrder = shifted;
+                    batch.update(phaseRef.doc(w.id), { sequenceOrder: shifted });
+                }
+            });
+        }
+
+        await batch.commit();
+        activePhaseWorkouts.sort((a, b) => (Number(a.sequenceOrder) || 1) - (Number(b.sequenceOrder) || 1));
+        renderNextActivityCard();
+        buildActivePhaseHTML();
+    } catch (err) {
+        console.error('Failed to pull complementary workout to today:', err);
+        alert('Could not pull workout to today: ' + (err.message || 'Unknown error'));
+    }
+}
+window.pullComplementaryWorkoutToToday = pullComplementaryWorkoutToToday;

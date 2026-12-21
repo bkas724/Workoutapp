@@ -84,7 +84,18 @@ async function setupProfileSync(profileId) {
                 document.getElementById('onboarding-form-panel').classList.add('hidden');
                 document.getElementById('macrocycle-review-panel').classList.remove('hidden');
 
-                document.getElementById('review-overarching-theme').innerText = data.overarchingTheme || "Your Training Journey";
+                document.getElementById('review-overarching-theme').innerText = data.overarchingTheme || "Your Training Goal";
+
+                const reviewTwBadge = document.getElementById('review-target-weight-badge');
+                const reviewTwInput = document.getElementById('review-target-weight-input');
+                if (reviewTwBadge) {
+                    if (data.targetWeight) {
+                        reviewTwBadge.classList.remove('hidden');
+                        if (reviewTwInput) reviewTwInput.value = data.targetWeight;
+                    } else {
+                        reviewTwBadge.classList.add('hidden');
+                    }
+                }
 
                 const stagesContainer = document.getElementById('review-macrocycle-stages');
                 stagesContainer.innerHTML = '';
@@ -103,14 +114,15 @@ async function setupProfileSync(profileId) {
                         dateBadge = `<span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[9px] px-2 py-0.5 rounded-md whitespace-nowrap">Target: ${currentAccumulatedDate.toLocaleDateString(undefined, options)}</span>`;
                     }
 
+                    const stageDesc = stage.detailedDescription || stage.simpleDescription || stage.description || '';
                     stagesContainer.innerHTML += `
                                 <div class="bg-slate-950 border border-slate-800 p-4 rounded-xl flex flex-col gap-1 text-left">
                                     <div class="flex items-center justify-between w-full">
                                         <span class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Phase ${stage.phase || (index + 1)}</span>
                                         ${dateBadge}
                                     </div>
-                                    <span class="text-sm font-bold text-white">${stage.theme}</span>
-                                    <span class="text-xs text-slate-400 mt-1">${stage.description}</span>
+                                    <span class="text-sm font-bold text-white">${stage.theme || 'Phase ' + (index + 1)}</span>
+                                    ${stageDesc ? `<span class="text-xs text-slate-400 mt-1">${stageDesc}</span>` : ''}
                                 </div>
                             `;
                 });
@@ -121,19 +133,12 @@ async function setupProfileSync(profileId) {
             }
 
             // Update UI text views and Journey/Plan inline Why inputs if not currently being edited
-            const titleEl = document.getElementById('plan-title');
-            const descEl = document.getElementById('plan-desc');
+            syncHomeHeaderTitle(data);
+
             const whyTitleInput = document.getElementById('journey-why-title-input');
             const whyDescInput = document.getElementById('journey-why-desc-input');
-            const resolvedTitle = data.journeyTitle || "Your Journey";
             const resolvedWhy = data.whyMotivation || data.journeyDescription || "";
 
-            if (titleEl && document.activeElement !== titleEl) {
-                titleEl.innerText = resolvedTitle;
-            }
-            if (descEl && document.activeElement !== descEl) {
-                descEl.innerText = data.whyMotivation || data.why || data.journeyDescription || "";
-            }
             if (whyTitleInput && document.activeElement !== whyTitleInput) {
                 whyTitleInput.value = data.journeyTitle || "";
             }
@@ -146,16 +151,29 @@ async function setupProfileSync(profileId) {
             }
 
             // Set remaining days display (supports both root targetDate and dynamicGoalData.targetDate + dev simulator)
+            const isOpenFlowProfile = data.journeyStatus === 'open_flow' || data.primaryGoal === 'open_flow';
+            const isVictoryLapProfile = data.journeyStatus === 'recovery_lap';
             const resolvedDays = typeof getDaysUntilRace === 'function' ? getDaysUntilRace(data) : null;
             const displayEl = document.getElementById('days-remaining-display');
             if (displayEl) {
-                if (resolvedDays !== null) {
+                if (isOpenFlowProfile) {
+                    displayEl.innerText = '♾️ Open Flow';
+                } else if (isVictoryLapProfile) {
+                    displayEl.innerText = '🌿 Victory Lap';
+                } else if (resolvedDays !== null) {
                     if (resolvedDays > 0) displayEl.innerText = `${resolvedDays} Days to go`;
-                    else if (resolvedDays === 0) displayEl.innerText = 'Race Day!';
-                    else displayEl.innerText = 'Goal Horizon Reached';
+                    else if (resolvedDays === 0) displayEl.innerText = data.primaryGoal === 'race' ? 'Race Day!' : 'Target Day! 🎯';
+                    else displayEl.innerText = data.primaryGoal === 'race' ? 'Race Horizon Reached' : 'Target Day Reached 🎯';
                 } else {
-                    displayEl.innerText = data.primaryGoal === 'health' ? '12-Week Flow' : 'Active Journey';
+                    displayEl.innerText = data.primaryGoal === 'health' ? '12-Week Flow' : 'Active Goal';
                 }
+            }
+
+            if (typeof renderSecondaryGoalCard === 'function') {
+                renderSecondaryGoalCard(data);
+            }
+            if (typeof renderRecurringAnchorsCard === 'function') {
+                renderRecurringAnchorsCard(data);
             }
 
             if (typeof syncRaceWeekNavAndBanners === 'function') {
@@ -283,6 +301,45 @@ async function setupProfileSync(profileId) {
     });
 }
 
+function syncHomeHeaderTitle(data) {
+    if (!data) return;
+    const titleEl = document.getElementById('plan-title');
+    const descEl = document.getElementById('plan-desc');
+    const ctaBtn = document.getElementById('home-start-new-goal-btn');
+
+    const isOpenFlow = data.journeyStatus === 'open_flow' || data.primaryGoal === 'open_flow';
+    const isVictoryLap = data.journeyStatus === 'recovery_lap';
+    const isCompleted = data.journeyStatus === 'completed';
+
+    let resolvedTitle = data.journeyTitle || "Your Goal";
+    if (isVictoryLap) {
+        const curWk = Number(data.victoryLapCurrentWeek) || 1;
+        const totWk = Number(data.victoryLapTotalWeeks) || 1;
+        resolvedTitle = totWk > 1 ? `Victory Lap • Wk ${curWk}/${totWk}` : "Victory Lap";
+    } else if (isOpenFlow) {
+        resolvedTitle = "Open Flow";
+    } else if (isCompleted) {
+        const pendingRace = data.primaryGoal === 'race'
+            && !data.raceSkippedForCurrentJourney
+            && typeof hasLoggedRaceForCurrentJourney === 'function'
+            && !hasLoggedRaceForCurrentJourney(data, typeof activePhaseWorkouts !== 'undefined' ? activePhaseWorkouts : []);
+        resolvedTitle = pendingRace ? (data.journeyTitle || "Goal Complete") : "Goal Complete";
+    }
+
+    if (titleEl && document.activeElement !== titleEl) {
+        titleEl.innerText = resolvedTitle;
+    }
+    if (descEl && document.activeElement !== descEl) {
+        descEl.innerText = data.whyMotivation || data.why || data.journeyDescription || "";
+    }
+    if (ctaBtn) {
+        const showCta = isVictoryLap || isOpenFlow;
+        ctaBtn.classList.toggle('hidden', !showCta);
+        ctaBtn.classList.toggle('inline-flex', showCta);
+    }
+}
+window.syncHomeHeaderTitle = syncHomeHeaderTitle;
+
 function getActivePhaseTheme(phaseIndex) {
     if (phaseIndex === 2) return "Speed Endurance";
     if (phaseIndex === 3) return "Peak & Taper";
@@ -367,9 +424,13 @@ function prevOnboardingStep() {
 
 function validateOnboardingStep(step) {
     if (step === 1) {
-        const title = document.getElementById('intake-title').value.trim();
         const goal = document.getElementById('intake-primary-goal').value;
-        if (!title || !goal) {
+        const titleInput = document.getElementById('intake-title');
+        if (goal === 'open_flow' && titleInput && !titleInput.value.trim()) {
+            titleInput.value = 'Open Flow';
+        }
+        const title = titleInput ? titleInput.value.trim() : '';
+        if (!goal || (goal !== 'open_flow' && !title)) {
             alert("Please select a goal type and provide a Goal Title.");
             return false;
         }
@@ -503,13 +564,26 @@ function restartJourney() {
             selectGoal(userProfileData.primaryGoal);
             document.getElementById('intake-days-available').value = userProfileData.daysAvailable || 4;
             if (userProfileData.desiredWorkoutLength) {
-                document.getElementById('intake-workout-length').value = userProfileData.desiredWorkoutLength;
+                const minsEl = document.getElementById('intake-mins-available');
+                if (minsEl) minsEl.value = userProfileData.desiredWorkoutLength;
+                const legacyLen = document.getElementById('intake-workout-length');
+                if (legacyLen) legacyLen.value = userProfileData.desiredWorkoutLength;
             }
             if (userProfileData.strengthType) {
                 selectStrength(userProfileData.strengthType);
             } else {
                 selectStrength('runner_specific');
             }
+        }
+
+        const healthDateInput = document.getElementById('intake-health-target-date');
+        if (healthDateInput) healthDateInput.value = "";
+        const healthTwInput = document.getElementById('intake-health-target-weight');
+        if (healthTwInput) healthTwInput.value = userProfileData.targetWeight || "";
+        const healthProposals = document.getElementById('health-weight-proposals');
+        if (healthProposals) {
+            healthProposals.innerHTML = '';
+            healthProposals.classList.add('hidden');
         }
 
         if (userProfileData.equipmentList && Array.isArray(userProfileData.equipmentList)) {
@@ -968,14 +1042,37 @@ function selectSex(val) {
 function selectGoal(goal) {
     document.getElementById('intake-primary-goal').value = goal;
 
-    document.getElementById('goal-health').classList.remove('border-emerald-500', 'bg-emerald-900/50');
-    document.getElementById('goal-race').classList.remove('border-amber-500', 'bg-amber-900/50');
+    const healthCard = document.getElementById('goal-health');
+    const raceCard = document.getElementById('goal-race');
+    const openFlowCard = document.getElementById('goal-open_flow');
 
-    document.getElementById('goal-health').classList.add('border-slate-700', 'bg-slate-900');
-    document.getElementById('goal-race').classList.add('border-slate-700', 'bg-slate-900');
+    if (healthCard) {
+        healthCard.classList.remove('border-emerald-500', 'bg-emerald-900/50');
+        healthCard.classList.add('border-slate-700', 'bg-slate-900');
+    }
+    if (raceCard) {
+        raceCard.classList.remove('border-amber-500', 'bg-amber-900/50');
+        raceCard.classList.add('border-slate-700', 'bg-slate-900');
+    }
+    if (openFlowCard) {
+        openFlowCard.classList.remove('border-teal-500', 'bg-teal-900/50');
+        openFlowCard.classList.add('border-slate-700', 'bg-slate-900');
+    }
 
-    document.getElementById('dynamic-form-race').classList.add('hidden');
-    document.getElementById('dynamic-form-strength').classList.add('hidden');
+    const raceForm = document.getElementById('dynamic-form-race');
+    const healthForm = document.getElementById('dynamic-form-health');
+    const openFlowForm = document.getElementById('dynamic-form-open-flow');
+    const strengthForm = document.getElementById('dynamic-form-strength');
+    const titleWrap = document.getElementById('intake-title-wrap');
+    const descWrap = document.getElementById('intake-goal-desc-wrap');
+    const buildBtn = document.getElementById('btn-build-plan');
+
+    if (raceForm) raceForm.classList.add('hidden');
+    if (healthForm) healthForm.classList.add('hidden');
+    if (openFlowForm) openFlowForm.classList.add('hidden');
+    if (strengthForm) strengthForm.classList.add('hidden');
+    if (titleWrap) titleWrap.classList.remove('hidden');
+    if (descWrap) descWrap.classList.remove('hidden');
 
     const descBrandNew = document.getElementById('desc-brand_new');
     const descReturning = document.getElementById('desc-returning');
@@ -983,8 +1080,13 @@ function selectGoal(goal) {
     const descAdvanced = document.getElementById('desc-advanced');
 
     if (goal === 'health') {
-        document.getElementById('goal-health').classList.remove('border-slate-700', 'bg-slate-900');
-        document.getElementById('goal-health').classList.add('border-emerald-500', 'bg-emerald-900/50');
+        if (healthCard) {
+            healthCard.classList.remove('border-slate-700', 'bg-slate-900');
+            healthCard.classList.add('border-emerald-500', 'bg-emerald-900/50');
+        }
+        if (healthForm) healthForm.classList.remove('hidden');
+        if (buildBtn) buildBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> Build My Plan`;
+        updateHealthWeightCalculatorVisibility();
 
         if (descBrandNew) descBrandNew.innerText = "Starting fresh. Focusing on building a consistent habit and learning the basics.";
         if (descReturning) descReturning.innerText = "Returning to build consistency after time off.";
@@ -992,17 +1094,154 @@ function selectGoal(goal) {
         if (descAdvanced) descAdvanced.innerText = "Consistently active. Seeking a balanced, well-rounded fitness regimen.";
 
     } else if (goal === 'race') {
-        document.getElementById('goal-race').classList.remove('border-slate-700', 'bg-slate-900');
-        document.getElementById('goal-race').classList.add('border-amber-500', 'bg-amber-900/50');
-        document.getElementById('dynamic-form-race').classList.remove('hidden');
-        document.getElementById('dynamic-form-strength').classList.remove('hidden');
+        if (raceCard) {
+            raceCard.classList.remove('border-slate-700', 'bg-slate-900');
+            raceCard.classList.add('border-amber-500', 'bg-amber-900/50');
+        }
+        if (raceForm) raceForm.classList.remove('hidden');
+        if (strengthForm) strengthForm.classList.remove('hidden');
+        if (buildBtn) buildBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> Build My Plan`;
 
         if (descBrandNew) descBrandNew.innerText = "Completely new to running. Needs to start with the fundamentals.";
         if (descReturning) descReturning.innerText = "Returning / refresh after a long break.";
         if (descIntermediate) descIntermediate.innerText = "Runs regularly, building endurance or speed.";
         if (descAdvanced) descAdvanced.innerText = "High mileage, training for specific time goals.";
+    } else if (goal === 'open_flow') {
+        if (openFlowCard) {
+            openFlowCard.classList.remove('border-slate-700', 'bg-slate-900');
+            openFlowCard.classList.add('border-teal-500', 'bg-teal-900/50');
+        }
+        if (openFlowForm) openFlowForm.classList.remove('hidden');
+        if (strengthForm) strengthForm.classList.remove('hidden');
+        if (descWrap) descWrap.classList.add('hidden');
+        const titleInput = document.getElementById('intake-title');
+        if (titleInput && !titleInput.value.trim()) titleInput.value = 'Open Flow';
+        if (buildBtn) buildBtn.innerHTML = `<i class="fa-solid fa-infinity"></i> Launch Open Flow`;
+
+        if (descBrandNew) descBrandNew.innerText = "Starting fresh at an easy, repeatable weekly rhythm.";
+        if (descReturning) descReturning.innerText = "Rebuilding steady movement after time away.";
+        if (descIntermediate) descIntermediate.innerText = "Maintaining & building fitness with balanced running and strength.";
+        if (descAdvanced) descAdvanced.innerText = "Keeping a strong base and working on athletic secondary goals.";
     }
 }
+
+function syncHealthTargetWeightInput(val) {
+    const step2Target = document.getElementById('intake-target-weight');
+    if (step2Target) step2Target.value = val;
+    if (val && document.getElementById('intake-track-weight')?.value !== 'on') {
+        toggleWeightTracking(true);
+    }
+}
+window.syncHealthTargetWeightInput = syncHealthTargetWeightInput;
+
+function updateHealthWeightCalculatorVisibility() {
+    const step2Tw = document.getElementById('intake-target-weight')?.value || '';
+    const step3Tw = document.getElementById('intake-health-target-weight');
+    if (step3Tw && !step3Tw.value && step2Tw) {
+        step3Tw.value = step2Tw;
+    }
+}
+window.updateHealthWeightCalculatorVisibility = updateHealthWeightCalculatorVisibility;
+
+async function proposeHealthWeightGoals() {
+    const weightVal = parseFloat(document.getElementById('intake-weight')?.value);
+    const ft = parseInt(document.getElementById('intake-height-ft')?.value) || 0;
+    const inch = parseInt(document.getElementById('intake-height-in')?.value) || 0;
+    const heightInches = (ft * 12) + inch;
+    const targetDate = (document.getElementById('intake-health-target-date')?.value || '').trim();
+    const fitness = document.getElementById('intake-fitness-level')?.value || 'intermediate';
+    const daysAvailable = parseInt(document.getElementById('intake-days-available')?.value) || 4;
+    const minsAvailable = parseInt(document.getElementById('intake-mins-available')?.value || document.getElementById('intake-workout-length')?.value) || 45;
+    const birthYearVal = parseInt(document.getElementById('intake-birthyear')?.value);
+    const ageVal = isNaN(birthYearVal) ? null : (new Date().getFullYear() - birthYearVal);
+    const sexVal = document.getElementById('intake-sex')?.value || null;
+    const whyVal = (document.getElementById('intake-why')?.value || '').trim();
+    const notesVal = [
+        document.getElementById('intake-general')?.value?.trim(),
+        document.getElementById('intake-goals')?.value?.trim(),
+        document.getElementById('intake-limitations')?.value?.trim()
+    ].filter(Boolean).join(' | ');
+
+    if (!weightVal || isNaN(weightVal)) {
+        alert('Please enter your Current Weight in Step 2 (Body) first so Coach can calculate safe weight tiers.');
+        return;
+    }
+    if (!targetDate) {
+        alert('Please choose a Target Milestone Date first so Coach can calculate safe weekly tiers.');
+        return;
+    }
+
+    const spinner = document.getElementById('weight-goal-spinner');
+    const btn = document.getElementById('btn-propose-weight-goals');
+    if (spinner) { spinner.classList.remove('fa-hexagon-nodes-bolt'); spinner.classList.add('fa-spinner', 'fa-spin'); }
+    if (btn) btn.disabled = true;
+
+    try {
+        const proposeFn = firebase.functions().httpsCallable('proposeWeightGoals');
+        const result = await proposeFn({
+            age: ageVal,
+            weight: weightVal,
+            heightInches: heightInches > 0 ? heightInches : null,
+            sex: sexVal,
+            fitnessLevel: fitness,
+            targetDate: targetDate,
+            daysAvailable: daysAvailable,
+            desiredWorkoutLength: minsAvailable,
+            notes: notesVal,
+            why: whyVal
+        });
+
+        const container = document.getElementById('health-weight-proposals');
+        if (container && result?.data && Array.isArray(result.data.tiers) && result.data.tiers.length > 0) {
+            const tierColors = [
+                'border-emerald-500/40 text-emerald-300',
+                'border-teal-500/40 text-teal-300',
+                'border-amber-500/40 text-amber-300',
+                'border-fuchsia-500/40 text-fuchsia-300'
+            ];
+            container.innerHTML = result.data.tiers.slice(0, 4).map((t, idx) => {
+                const colorCls = tierColors[idx] || tierColors[1];
+                const deltaStr = t.deltaLbs === 0 ? 'Maintain' : `${t.deltaLbs > 0 ? '+' : ''}${t.deltaLbs} lbs`;
+                const safeRat = (t.rationale || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                return `
+                    <button type="button" onclick="selectProposedWeightTier(${t.targetWeight}, this)"
+                        class="weight-tier-card text-left cursor-pointer border border-slate-700 bg-slate-900 hover:bg-slate-800 p-2.5 rounded-xl transition-all flex flex-col justify-between gap-1"
+                        title="${safeRat}">
+                        <span class="text-[9px] uppercase font-black tracking-wider text-slate-400">${t.tier || 'Tier ' + (idx + 1)}</span>
+                        <span class="font-mono font-black text-base ${colorCls.split(' ')[1]}">${t.targetWeight} <span class="text-[10px] font-bold">lbs</span></span>
+                        <span class="text-[10px] font-bold text-slate-300">${deltaStr} • ${t.weeklyRate || ''}</span>
+                        <span class="text-[9px] text-slate-500 leading-tight line-clamp-2">${safeRat}</span>
+                    </button>
+                `;
+            }).join('');
+            container.classList.remove('hidden');
+        }
+    } catch (err) {
+        console.error('proposeWeightGoals failed:', err);
+        alert('Could not propose target weights right now: ' + (err.message || 'Unknown error'));
+    } finally {
+        if (spinner) { spinner.classList.remove('fa-spinner', 'fa-spin'); spinner.classList.add('fa-hexagon-nodes-bolt'); }
+        if (btn) btn.disabled = false;
+    }
+}
+window.proposeHealthWeightGoals = proposeHealthWeightGoals;
+
+function selectProposedWeightTier(targetWeight, btnEl) {
+    const step3Input = document.getElementById('intake-health-target-weight');
+    const step2Input = document.getElementById('intake-target-weight');
+    if (step3Input) step3Input.value = targetWeight;
+    if (step2Input) step2Input.value = targetWeight;
+    if (document.getElementById('intake-track-weight')?.value !== 'on') {
+        toggleWeightTracking(true);
+    }
+    document.querySelectorAll('.weight-tier-card').forEach(el => {
+        el.classList.remove('ring-2', 'ring-emerald-400', 'border-emerald-400', 'bg-emerald-950/30');
+    });
+    if (btnEl) {
+        btnEl.classList.add('ring-2', 'ring-emerald-400', 'border-emerald-400', 'bg-emerald-950/30');
+    }
+}
+window.selectProposedWeightTier = selectProposedWeightTier;
 
 
 async function getGoalPaces() {
@@ -1089,8 +1328,10 @@ async function submitOnboardingForm() {
     const fitnessLevel = document.getElementById('intake-fitness-level')?.value || 'intermediate';
     const primaryGoal = document.getElementById('intake-primary-goal')?.value || 'race';
     const daysAvailable = parseInt(document.getElementById('intake-days-available')?.value) || 4;
-    const minsAvailable = parseInt(document.getElementById('intake-workout-length')?.value) || 45;
+    const minsAvailable = parseInt(document.getElementById('intake-mins-available')?.value || document.getElementById('intake-workout-length')?.value) || 45;
     const strength = document.getElementById('intake-strength')?.value || 'runner_specific';
+    const isOpenFlowGoal = primaryGoal === 'open_flow';
+    const resolvedTitle = title || (isOpenFlowGoal ? 'Open Flow' : '');
 
     const combinedGoalNotes = [goalDescStr, goalsStr].filter(Boolean).join(' — ');
     let notesParts = [];
@@ -1109,15 +1350,20 @@ async function submitOnboardingForm() {
     const inch = parseInt(document.getElementById('intake-height-in').value) || 0;
     const heightInches = (ft * 12) + inch;
 
-    let weight = (trackWeight && rawWeight) ? parseFloat(rawWeight) : null;
+    let weight = rawWeight ? parseFloat(rawWeight) : null;
+    if (!trackWeight) weight = null;
     let targetWeight = null;
 
-    if (trackWeight && weight && heightInches > 0) {
-        const bmi = (weight / (heightInches * heightInches)) * 703;
-        // Only record a targetWeight if outside the healthy range (18.5 - 24.9)
-        if (bmi < 18.5 || bmi > 24.9) {
-            const targetWeightRaw = document.getElementById('intake-target-weight').value;
-            targetWeight = targetWeightRaw ? parseFloat(targetWeightRaw) : null;
+    const healthStep3Tw = (document.getElementById('intake-health-target-weight')?.value || '').trim();
+    const step2Tw = (document.getElementById('intake-target-weight')?.value || '').trim();
+    const chosenTwRaw = (primaryGoal === 'health' && healthStep3Tw) ? healthStep3Tw : step2Tw;
+
+    if (chosenTwRaw && !isNaN(parseFloat(chosenTwRaw))) {
+        const parsedTw = parseFloat(chosenTwRaw);
+        const minSafeTw = heightInches > 0 ? Math.ceil((18.5 * heightInches * heightInches) / 703) : 80;
+        if (parsedTw >= minSafeTw) {
+            targetWeight = parsedTw;
+            if (!weight && rawWeight) weight = parseFloat(rawWeight);
         }
     }
 
@@ -1140,7 +1386,7 @@ async function submitOnboardingForm() {
         return;
     }
 
-    if (!age || !fitnessLevel || !primaryGoal || !daysAvailable || !title) {
+    if (!age || !fitnessLevel || !primaryGoal || !daysAvailable || !resolvedTitle) {
         alert("Please fill out all required base fields (Age, Fitness, Goal, Days, Title).");
         return;
     }
@@ -1169,6 +1415,14 @@ async function submitOnboardingForm() {
             return;
         }
         activeAdjustedGoal = dynamicData.goalPace || dynamicData.currentPace || "10:00";
+    } else if (primaryGoal === 'health') {
+        const healthTargetDateVal = (document.getElementById('intake-health-target-date')?.value || "").trim();
+        dynamicData = {
+            targetDate: healthTargetDateVal || null,
+            targetWeight: targetWeight || null
+        };
+    } else if (primaryGoal === 'open_flow') {
+        dynamicData = {};
     }
 
     showAutopilotLoader();
@@ -1180,9 +1434,13 @@ async function submitOnboardingForm() {
     const todayStr = typeof formatLocalDateYYYYMMDD === 'function'
         ? formatLocalDateYYYYMMDD(typeof getAppNow === 'function' ? getAppNow() : new Date())
         : new Date().toISOString().split('T')[0];
-    const newJourneyId = generateJourneyId(todayStr);
+    const newJourneyId = isOpenFlowGoal
+        ? `open_${todayStr.replace(/-/g, '')}_${Math.random().toString(36).slice(2, 7)}`
+        : generateJourneyId(todayStr);
 
-    let coachJourneyComments = `Welcome to your training plan. Your goal is set to ${primaryGoal.toUpperCase()}. We have tailored your first Flow to your fitness level (${fitnessLevel}).`;
+    let coachJourneyComments = isOpenFlowGoal
+        ? `Welcome to Open Flow — rolling weekly sessions tailored to your Why, ability (${fitnessLevel}), and ${daysAvailable} days/week schedule.`
+        : `Welcome to your training plan. Your goal is set to ${primaryGoal.toUpperCase()}. We have tailored your first Flow to your fitness level (${fitnessLevel}).`;
 
     const computedBmi = (weight && heightInches > 0)
         ? parseFloat(((weight / (heightInches * heightInches)) * 703).toFixed(1))
@@ -1197,16 +1455,20 @@ async function submitOnboardingForm() {
         ? [...existingBmiHistory, newBmiPoint]
         : existingBmiHistory;
 
+    const existingBaselinePace = (isRestartingJourney && userProfileData && (userProfileData.currentEstimated5k || userProfileData.baseline5k))
+        ? (userProfileData.currentEstimated5k || userProfileData.baseline5k)
+        : "10:00";
+
     const profilePayload = {
         currentJourneyId: newJourneyId,
-        activeAdjustedGoal: activeAdjustedGoal,
+        activeAdjustedGoal: primaryGoal === 'race' ? activeAdjustedGoal : existingBaselinePace,
         userBaselineNotes: notes,
         chronicLimitations: limitationsStr || null,
-        title: title,
+        title: resolvedTitle,
         why: why,
         desiredWorkoutLength: minsAvailable,
-        journeyTitle: title,
-        journeyDescription: goalDescStr || goalsStr || null,
+        journeyTitle: resolvedTitle,
+        journeyDescription: isOpenFlowGoal ? 'Rolling weekly Flows tailored to your Athlete Why and schedule.' : (goalDescStr || goalsStr || null),
         whyMotivation: why,
         journeyStartDate: todayStr,
         startingWeight: weight,
@@ -1214,6 +1476,7 @@ async function submitOnboardingForm() {
         raceZipCode: dynamicData.raceZipCode || null,
         raceStartTime: dynamicData.raceStartTime || "08:00",
         blocksCompletedInPhase: 0,
+        ...(isOpenFlowGoal ? { openFlowBlocksCompleted: 0, macrocyclePlan: [] } : {}),
         birthYear: birthYear,
         age: age,
         weight: weight,
@@ -1228,66 +1491,81 @@ async function submitOnboardingForm() {
         includeStrength: strength !== 'none',
         strengthType: strength,
         equipmentList: equipmentList,
-        baseline5k: dynamicData.currentPace || "10:00",
-        currentEstimated5k: dynamicData.currentPace || "10:00",
+        baseline5k: dynamicData.currentPace || existingBaselinePace,
+        currentEstimated5k: dynamicData.currentPace || existingBaselinePace,
         paceHistory: [
-            { phase: 1, pace: dynamicData.currentPace || "10:00", date: todayStr, label: "Start", index: 0, journeyId: newJourneyId }
+            { phase: 1, pace: dynamicData.currentPace || existingBaselinePace, date: todayStr, label: "Start", index: 0, journeyId: newJourneyId }
         ],
         bmiHistory: preservedBmiHistory,
         medicalAcknowledge: true,
         journeyComments: coachJourneyComments,
         currentPhaseIndex: 1,
-        journeyStatus: "pending_review"
+        journeyStatus: isOpenFlowGoal ? "open_flow" : "pending_review"
     };
 
     let restartPreviousGoalContext = null;
-    try {
-        const ticker = document.getElementById('autopilot-loading-ticker');
-        if (ticker) ticker.innerText = "Designing macrocycle roadmap...";
-        const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
-        const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
-        if (isRestartingJourney && userProfileData) {
-            const pastList = Array.isArray(userProfileData.historicalJourneys) ? userProfileData.historicalJourneys : [];
-            const lastPast = pastList.length > 0 ? pastList[pastList.length - 1] : null;
-            const lastRace = userProfileData.lastLoggedRaceResult || null;
-            const debrief = (lastRace && lastRace.raceDebrief) || (lastPast && lastPast.raceDebrief) || null;
-            restartPreviousGoalContext = {
-                journeyId: (lastPast && lastPast.journeyId) || userProfileData.currentJourneyId || null,
-                journeyTitle: (lastPast && lastPast.journeyTitle) || userProfileData.journeyTitle || null,
-                raceDistanceLabel: (lastRace && lastRace.raceDistanceLabel) || (lastPast && lastPast.raceDistanceLabel) || null,
-                baselinePace: (lastPast && lastPast.baselinePace) || userProfileData.baseline5k || null,
-                endingPace: (lastRace && lastRace.pace) || (lastPast && lastPast.endingPace) || userProfileData.currentEstimated5k || null,
-                raceFinishTime: (lastRace && lastRace.finishTimeFormatted) || (lastPast && lastPast.raceFinishTime) || null,
-                weatherSummary: (lastRace && lastRace.weatherSnapshot && lastRace.weatherSnapshot.summaryText) || (lastPast && lastPast.raceWeatherSummary) || null,
-                debriefHeadline: debrief ? debrief.headline : null,
-                forNextTime: debrief && Array.isArray(debrief.forNextTime) ? debrief.forNextTime : [],
-                nextGoalFocus: debrief ? debrief.nextGoalFocus : null,
-                raceMemory: (lastPast && lastPast.raceMemory) || null
-            };
-            cleanProfilePayload.previousGoalContext = restartPreviousGoalContext;
-        }
-        const planResult = await generateMacrocyclePlan({ profile: cleanProfilePayload });
-        if (targetWeight) {
-            document.getElementById('review-target-weight-badge').classList.remove('hidden');
-            document.getElementById('review-target-weight-val').innerText = targetWeight;
-        } else {
-            document.getElementById('review-target-weight-badge').classList.add('hidden');
-        }
+    if (!isOpenFlowGoal) {
+        try {
+            const ticker = document.getElementById('autopilot-loading-ticker');
+            if (ticker) ticker.innerText = "Designing macrocycle roadmap...";
+            const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
+            const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
+            if (userProfileData?.secondaryGoal) cleanProfilePayload.secondaryGoal = userProfileData.secondaryGoal;
+            if (isRestartingJourney && userProfileData) {
+                const pastList = Array.isArray(userProfileData.historicalJourneys) ? userProfileData.historicalJourneys : [];
+                const lastPast = pastList.length > 0 ? pastList[pastList.length - 1] : null;
+                const lastRace = userProfileData.lastLoggedRaceResult || null;
+                const debrief = (lastRace && lastRace.raceDebrief) || (lastPast && lastPast.raceDebrief) || null;
+                restartPreviousGoalContext = {
+                    journeyId: (lastPast && lastPast.journeyId) || userProfileData.currentJourneyId || null,
+                    journeyTitle: (lastPast && lastPast.journeyTitle) || userProfileData.journeyTitle || null,
+                    raceDistanceLabel: (lastRace && lastRace.raceDistanceLabel) || (lastPast && lastPast.raceDistanceLabel) || null,
+                    baselinePace: (lastPast && lastPast.baselinePace) || userProfileData.baseline5k || null,
+                    endingPace: (lastRace && lastRace.pace) || (lastPast && lastPast.endingPace) || userProfileData.currentEstimated5k || null,
+                    raceFinishTime: (lastRace && lastRace.finishTimeFormatted) || (lastPast && lastPast.raceFinishTime) || null,
+                    weatherSummary: (lastRace && lastRace.weatherSnapshot && lastRace.weatherSnapshot.summaryText) || (lastPast && lastPast.raceWeatherSummary) || null,
+                    debriefHeadline: debrief ? debrief.headline : null,
+                    forNextTime: debrief && Array.isArray(debrief.forNextTime) ? debrief.forNextTime : [],
+                    nextGoalFocus: debrief ? debrief.nextGoalFocus : null,
+                    raceMemory: (lastPast && lastPast.raceMemory) || null
+                };
+                cleanProfilePayload.previousGoalContext = restartPreviousGoalContext;
+            }
+            const planResult = await generateMacrocyclePlan({ profile: cleanProfilePayload });
+            const reviewBadgeEl = document.getElementById('review-target-weight-badge');
+            const reviewInputEl = document.getElementById('review-target-weight-input');
+            const reviewValEl = document.getElementById('review-target-weight-val');
+            if (reviewBadgeEl) {
+                if (targetWeight) {
+                    reviewBadgeEl.classList.remove('hidden');
+                    if (reviewInputEl) reviewInputEl.value = targetWeight;
+                    if (reviewValEl) reviewValEl.innerText = targetWeight;
+                } else {
+                    reviewBadgeEl.classList.add('hidden');
+                }
+            }
 
-        if (planResult.data && planResult.data.macrocyclePlan) {
-            profilePayload.macrocyclePlan = planResult.data.macrocyclePlan;
-            profilePayload.overarchingTheme = planResult.data.overarchingTheme || "Your Training Journey";
-        } else {
-            throw new Error("Invalid format");
+            if (planResult.data && Array.isArray(planResult.data.macrocyclePlan) && planResult.data.macrocyclePlan.length > 0) {
+                profilePayload.macrocyclePlan = planResult.data.macrocyclePlan.map((stage, idx) => ({
+                    ...stage,
+                    phase: stage.phase || (idx + 1),
+                    description: stage.description || stage.detailedDescription || stage.simpleDescription || ''
+                }));
+                profilePayload.overarchingTheme = planResult.data.overarchingTheme || "Your Training Goal";
+                if (Array.isArray(planResult.data.processGoals)) profilePayload.processGoals = planResult.data.processGoals;
+                if (Array.isArray(planResult.data.letsBeReal)) profilePayload.letsBeReal = planResult.data.letsBeReal;
+            } else {
+                throw new Error("Invalid format");
+            }
+        } catch (err) {
+            console.warn("Failed to generate AI macrocycle, falling back to default.", err);
+            profilePayload.macrocyclePlan = [
+                { phase: 1, theme: "Foundation & Consistency", description: "Building steady weekly rhythm and aerobic foundations.", simpleDescription: "Building steady weekly rhythm.", detailedDescription: "Building steady weekly rhythm and aerobic foundations.", expectedDurationWeeks: 4 },
+                { phase: 2, theme: "Progressive Build", description: "Expanding steady endurance, strength, and sustainable intensity.", simpleDescription: "Expanding volume and strength.", detailedDescription: "Expanding steady endurance, strength, and sustainable intensity.", expectedDurationWeeks: 4 },
+                { phase: 3, theme: "Peak & Finish Strong", description: "Sharpening capacity and arriving fresh for your target.", simpleDescription: "Sharpening for your target.", detailedDescription: "Sharpening capacity and arriving fresh for your target.", expectedDurationWeeks: 4 }
+            ];
+            profilePayload.overarchingTheme = "Your Training Goal";
         }
-    } catch (err) {
-        console.warn("Failed to generate AI macrocycle, falling back to default.", err);
-        profilePayload.macrocyclePlan = [
-            { phase: 1, theme: "Speed Induction Foundations", simpleDescription: "Neuromuscular speed coordination.", detailedDescription: "Neuromuscular speed coordination. Alternating explosive intervals with targeted stability.", expectedDurationWeeks: 4 },
-            { phase: 2, theme: "Speed Endurance & Threshold", simpleDescription: "Aerobic threshold development.", detailedDescription: "Aerobic threshold development. Extending speed efforts to 1000m blocks and posterior hamstring work.", expectedDurationWeeks: 4 },
-            { phase: 3, theme: "Peak Capacity & Taper", simpleDescription: "Maximum capacity and recovery.", detailedDescription: "Maximum capacity and recovery. Testing benchmark repetitions before backing off volume.", expectedDurationWeeks: 4 }
-        ];
-        profilePayload.overarchingTheme = "Your Training Journey";
     }
 
     if (parsedIntakeWorkout) {
@@ -1297,13 +1575,14 @@ async function submitOnboardingForm() {
     try {
         const prevJourneyId = (isRestartingJourney && userProfileData) ? (userProfileData.currentJourneyId || null) : null;
         if (isRestartingJourney) {
-            // Create archive object from previous goal unless already archived (e.g. via Goal Summary or Victory Lap)
+            // Create archive object from previous goal unless it was Open Flow or already archived
+            const wasOpenFlow = userProfileData && (userProfileData.journeyStatus === 'open_flow' || userProfileData.primaryGoal === 'open_flow');
             const existingHistory = Array.isArray(userProfileData?.historicalJourneys) ? userProfileData.historicalJourneys : [];
             const alreadyArchived = existingHistory.some(h =>
                 (prevJourneyId && h.journeyId === prevJourneyId) ||
                 (h.journeyStartDate === (userProfileData?.journeyStartDate || null) && h.journeyTitle === (userProfileData?.journeyTitle || null))
             );
-            if (userProfileData && userProfileData.journeyStatus !== 'completed' && userProfileData.journeyStatus !== 'recovery_lap' && !alreadyArchived) {
+            if (userProfileData && !wasOpenFlow && userProfileData.journeyStatus !== 'completed' && userProfileData.journeyStatus !== 'recovery_lap' && !alreadyArchived) {
                 const archiveObject = {
                     journeyId: prevJourneyId,
                     journeyStartDate: userProfileData.journeyStartDate || null,
@@ -1349,10 +1628,12 @@ async function submitOnboardingForm() {
         let p1Workouts = [];
         try {
             const ticker = document.getElementById('autopilot-loading-ticker');
-            if (ticker) ticker.innerText = "Designing your first Flow...";
+            if (ticker) ticker.innerText = isOpenFlowGoal ? "Designing your first Open Flow..." : "Designing your first Flow...";
             const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock');
 
             let blockProfile = JSON.parse(JSON.stringify(profilePayload));
+            if (userProfileData?.secondaryGoal) blockProfile.secondaryGoal = userProfileData.secondaryGoal;
+            if (Array.isArray(userProfileData?.recurringAnchors)) blockProfile.recurringAnchors = userProfileData.recurringAnchors;
             let blockHistory = [];
             let blockMetrics = null;
 
@@ -1361,7 +1642,9 @@ async function submitOnboardingForm() {
                 if (restartPreviousGoalContext?.journeyTitle) prevBits.push(`Previous goal: "${restartPreviousGoalContext.journeyTitle}"`);
                 if (restartPreviousGoalContext?.raceFinishTime) prevBits.push(`Last race: ${restartPreviousGoalContext.raceDistanceLabel || 'Race'} in ${restartPreviousGoalContext.raceFinishTime} (${restartPreviousGoalContext.endingPace || ''}/mi)`);
                 if (restartPreviousGoalContext?.raceMemory) prevBits.push(`Reflection: "${restartPreviousGoalContext.raceMemory}"`);
-                const transitionNote = `New Goal Week 1 launch. ${prevBits.join(' • ')}. Review recent workout history dates and ease Week 1 back in safely if the athlete took a break since their last activity.`;
+                const transitionNote = isOpenFlowGoal
+                    ? `Starting Open Flow. Review recent workout history dates and keep a sustainable weekly rhythm.`
+                    : `New Goal Week 1 launch. ${prevBits.join(' • ')}. Review recent workout history dates and ease Week 1 back in safely if the athlete took a break since their last activity.`;
                 const eliteCtx = await buildEliteCoachPayload(userDocRef, [], blockProfile, transitionNote);
                 blockProfile = eliteCtx.cleanProfile;
                 if (restartPreviousGoalContext) blockProfile.previousGoalContext = restartPreviousGoalContext;
@@ -1369,10 +1652,18 @@ async function submitOnboardingForm() {
                 blockMetrics = eliteCtx.trainingMetrics || null;
             }
 
+            const nowApp = typeof getAppNow === 'function' ? getAppNow() : new Date();
+            const scheduledAnchors = typeof projectAnchorsForBlock === 'function'
+                ? projectAnchorsForBlock(blockProfile.recurringAnchors || [], nowApp, 7, [])
+                : [];
+
             const aiResult = await generateWorkoutBlock({
                 phaseIndex: 1,
                 profile: blockProfile,
                 history: blockHistory,
+                isOpenFlow: isOpenFlowGoal,
+                openFlowFocus: isOpenFlowGoal ? 'balanced' : null,
+                scheduledAnchors: scheduledAnchors,
                 ...(blockMetrics ? { trainingMetrics: blockMetrics } : {})
             });
             p1Workouts = aiResult.data.workouts || getPhase1DefaultWorkouts();
@@ -1395,7 +1686,7 @@ async function submitOnboardingForm() {
 
         const batch = db.batch();
         p1Workouts.forEach((w) => {
-            const stamped = { ...w, journeyId: newJourneyId };
+            const stamped = { ...w, journeyId: newJourneyId, isOpenFlow: isOpenFlowGoal };
             batch.set(userDocRef.collection("active_phase").doc(w.id), stamped);
         });
         await batch.commit();

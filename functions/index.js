@@ -90,6 +90,113 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     }
 });
 
+exports.proposeWeightGoals = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 60
+}, async (request) => {
+    const { age, weight, heightInches, sex, fitnessLevel, targetDate, daysAvailable, desiredWorkoutLength, notes, why } = request.data || {};
+    const curWeight = parseFloat(weight);
+    const heightIn = parseFloat(heightInches);
+    if (!curWeight || isNaN(curWeight) || !targetDate) {
+        throw new HttpsError("invalid-argument", "Current weight and target date are required.");
+    }
+
+    const now = new Date();
+    const targetD = new Date(targetDate);
+    const diffDays = Math.max(14, Math.ceil((targetD - now) / (1000 * 60 * 60 * 24)));
+    const weeksRemaining = Math.max(2, Math.round(diffDays / 7));
+
+    // Deterministic medical safety guardrails
+    const maxWeeklyLossLbs = curWeight >= 250 ? 3.0 : (curWeight >= 180 ? 1.8 : 1.0);
+    const minHealthyWeight = (heightIn && heightIn > 0)
+        ? Math.ceil((18.5 * heightIn * heightIn) / 703)
+        : Math.round(curWeight * 0.85);
+    const currentBmi = (heightIn && heightIn > 0)
+        ? parseFloat(((curWeight / (heightIn * heightIn)) * 703).toFixed(1))
+        : null;
+    const maxSafeTotalLoss = Math.max(0, Math.min(curWeight - minHealthyWeight, Math.round(maxWeeklyLossLbs * weeksRemaining)));
+
+    const prompt = `You are a certified health coach and sports nutritionist AI.
+The athlete wants to set a healthy, sustainable target weight for an upcoming milestone date:
+- Age: ${age || 'Unknown'}, Sex: ${sex || 'Unknown'}
+- Current Weight: ${curWeight} lbs${heightIn ? `, Height: ${heightIn} in (BMI: ${currentBmi})` : ''}
+- Minimum Healthy Weight Floor (BMI 18.5): ${minHealthyWeight} lbs
+- Fitness Level: ${fitnessLevel || 'intermediate'}
+- Training Budget: ${daysAvailable || 4} days/week, ${desiredWorkoutLength || 45} mins/day
+- Target Milestone Date: ${targetDate} (~${weeksRemaining} weeks away)
+- Safe Max Weekly Loss Rate for their weight class: ${maxWeeklyLossLbs} lbs/week (Max safe total loss over ${weeksRemaining} weeks: ${maxSafeTotalLoss} lbs)
+- Athlete Why: ${why || 'Feel strong, healthy, and confident'}
+- Personal Notes: ${notes || 'None'}
+
+CRITICAL SAFETY RULES:
+1. NEVER propose a target weight below ${minHealthyWeight} lbs.
+2. NEVER exceed ${maxWeeklyLossLbs} lbs/week loss rate.
+3. If maxSafeTotalLoss <= 3 lbs (already near or below lean healthy BMI), propose healthy maintenance / lean body recomposition targets near ${curWeight} lbs (focusing on strength & body composition rather than scale drop).
+4. Otherwise propose 4 distinct, realistic, positive tiers ("Gentle", "Steady", "Ambitious", "Peak Focus") ordered from easiest/most gradual to highest commitment, strictly within safe limits.
+
+Return ONLY a valid JSON object matching this exact structure without markdown wrappers:
+{
+  "weeksRemaining": ${weeksRemaining},
+  "tiers": [
+    {
+      "tier": "Gentle",
+      "targetWeight": 175,
+      "deltaLbs": -5,
+      "weeklyRate": "0.3 lb/wk",
+      "rationale": "Short positive 1-sentence lifestyle cue (under 90 chars)"
+    },
+    {
+      "tier": "Steady",
+      "targetWeight": 170,
+      "deltaLbs": -10,
+      "weeklyRate": "0.6 lb/wk",
+      "rationale": "Short positive 1-sentence lifestyle cue"
+    },
+    {
+      "tier": "Ambitious",
+      "targetWeight": 166,
+      "deltaLbs": -14,
+      "weeklyRate": "0.9 lb/wk",
+      "rationale": "Short positive 1-sentence lifestyle cue"
+    },
+    {
+      "tier": "Peak Focus",
+      "targetWeight": 164,
+      "deltaLbs": -16,
+      "weeklyRate": "1.0 lb/wk",
+      "rationale": "Short positive 1-sentence lifestyle cue"
+    }
+  ]
+}`;
+
+    try {
+        const result = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
+        const safeFloor = Math.max(minHealthyWeight, Math.round(curWeight - maxSafeTotalLoss));
+        const tiers = Array.isArray(result?.tiers) ? result.tiers.map(t => {
+            const rawTw = parseFloat(t.targetWeight);
+            const clampedTw = (!isNaN(rawTw) && rawTw > 0) ? Math.max(safeFloor, Math.round(rawTw)) : curWeight;
+            const delta = Math.round(clampedTw - curWeight);
+            const wkRate = Math.abs(delta / weeksRemaining).toFixed(1);
+            return {
+                tier: t.tier || 'Steady',
+                targetWeight: clampedTw,
+                deltaLbs: delta,
+                weeklyRate: delta === 0 ? 'Maintain' : `${wkRate} lb/wk`,
+                rationale: t.rationale || 'Sustainable pace paired with your weekly Flows.'
+            };
+        }) : [];
+        return { weeksRemaining, minHealthyWeight, tiers };
+    } catch (error) {
+        console.error("Error proposing weight goals:", error);
+        throw new HttpsError("internal", "Error proposing target weights.", error.message);
+    }
+});
+
 exports.backfillAIInsights = onCall({
     secrets: [geminiApiKey],
     cors: true,
@@ -237,10 +344,18 @@ exports.generateWorkoutBlock = onCall({
         isRaceWeek,
         isBridgeBlock,
         isVictoryLap,
+        isOpenFlow,
+        openFlowFocus,
+        scheduledAnchors,
         daysUntilRace,
+        daysSinceRace,
         targetDistance,
         raceWeatherContext
     } = request.data;
+
+    const effectiveOpenFlow = Boolean(isOpenFlow || profile?.journeyStatus === 'open_flow' || profile?.primaryGoal === 'open_flow');
+    const cleanAnchors = Array.isArray(scheduledAnchors) ? scheduledAnchors.filter(a => a && a.sequenceOrder >= 1) : [];
+    const secondaryGoal = (profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? profile.secondaryGoal : null;
 
     const targetDays = (typeof blockLengthDays === 'number' && blockLengthDays >= 1 && blockLengthDays <= 10)
         ? Math.round(blockLengthDays)
@@ -262,9 +377,20 @@ exports.generateWorkoutBlock = onCall({
     const raceMiles = distanceToMiles(resolvedDistance);
     const abilityPace = profile?.currentEstimated5k || profile?.baseline5k || profile?.activeAdjustedGoal || 'goal';
 
+    const parsedDaysSinceRace = (typeof daysSinceRace === 'number' && !isNaN(daysSinceRace)) ? daysSinceRace : null;
+    const isPostBreakVictoryLap = Boolean(isVictoryLap && parsedDaysSinceRace !== null && parsedDaysSinceRace >= 14);
+    const isMidRecoveryVictoryLap = Boolean(isVictoryLap && parsedDaysSinceRace !== null && parsedDaysSinceRace >= 7 && parsedDaysSinceRace < 14);
+
     let blockModeDirective = `1. Generate a ${targetDays}-day workout block that precisely fits their Days Available to Train (use "rest" type for the remaining days).`;
     if (isVictoryLap) {
-        blockModeDirective = `1. VICTORY LAP (POST-RACE RECOVERY FLOW): The athlete just completed a major goal! Generate a guilt-free, ultra-light ${targetDays}-day post-race recovery & mobility block (sequenceOrder 1 through ${targetDays}). Include easy walks, gentle mobility/stretching, rest days, and at most 1–2 short super-easy 15–20 min flush jogs near the end of the block. ZERO speedwork, ZERO intervals, ZERO benchmarks, ZERO heavy strength training. Keep targetRPE between 1 and 2.`;
+        if (isPostBreakVictoryLap) {
+            const approxWeeks = Math.max(2, Math.round(parsedDaysSinceRace / 7));
+            blockModeDirective = `1. RETURN-TO-RHYTHM VICTORY LAP (COMPLETED RACE ${parsedDaysSinceRace} DAYS / ~${approxWeeks} WEEKS AGO): The athlete completed their race ${parsedDaysSinceRace} days ago, so acute post-race muscle soreness has already cleared and they are easing back into regular rhythm after time off. Generate an energizing, guilt-free ${targetDays}-day ease-back Flow (sequenceOrder 1 through ${targetDays}) honoring their Days Available (${profile?.daysAvailable || 4}/wk) and Time Budget (${profile?.desiredWorkoutLength || 45} mins). Include easy conversational aerobic runs/walks, light mobility/strength to wake up legs and tendons, and optional relaxed short strides late in the week. Keep targetRPE between 2 and 3, ZERO heavy pace pressure, ZERO max-effort benchmarks, and DO NOT treat them as if they raced yesterday.`;
+        } else if (isMidRecoveryVictoryLap) {
+            blockModeDirective = `1. TRANSITION VICTORY LAP (COMPLETED RACE ${parsedDaysSinceRace} DAYS AGO): The athlete raced ${parsedDaysSinceRace} days ago — initial acute soreness has subsided, so shift gently from pure rest back into light aerobic movement. Generate a ${targetDays}-day recovery & rebuild Flow (sequenceOrder 1 through ${targetDays}) with 2–3 easy conversational runs (20–30 mins), light core/mobility, and generous rest days. Keep targetRPE between 1 and 2; ZERO speedwork, ZERO intervals, and ZERO heavy lower-body lifting.`;
+        } else {
+            blockModeDirective = `1. VICTORY LAP (FRESH POST-RACE RECOVERY FLOW${parsedDaysSinceRace !== null ? ` — ${parsedDaysSinceRace} DAYS POST-RACE` : ''}): The athlete just completed a major goal! Generate a guilt-free, ultra-light ${targetDays}-day post-race recovery & mobility block (sequenceOrder 1 through ${targetDays}). Include easy walks, gentle mobility/stretching, rest days, and at most 1–2 short super-easy 15–20 min flush jogs near the end of the block. ZERO speedwork, ZERO intervals, ZERO benchmarks, ZERO heavy strength training. Keep targetRPE between 1 and 2.`;
+        }
     } else if (isRaceWeek) {
         blockModeDirective = `1. CRITICAL RACE WEEK TAPER DIRECTIVE: The athlete is entering RACE WEEK for their ${resolvedDistance} (${raceMiles} mi) race${resolvedTargetDate ? ` on ${resolvedTargetDate}` : ''}${raceWeatherContext ? ` (Forecast: ${raceWeatherContext})` : ''}. Generate an EXACT ${targetDays}-day taper block (sequenceOrder 1 through ${targetDays}) where sequenceOrder ${targetDays} IS RACE DAY!
    - Drop running volume by 40–60% compared to prior blocks to maximize freshness and supercompensation.
@@ -274,7 +400,26 @@ exports.generateWorkoutBlock = onCall({
    - Tailor healthInsights and every jitPreparationTip to Race Week sleep, hydration/electrolytes, low-fiber pre-race fueling, and reassuring the athlete to trust the taper.`;
     } else if (isBridgeBlock) {
         blockModeDirective = `1. PRE-RACE BRIDGE BLOCK DIRECTIVE: The athlete is ${resolvedDaysUntil !== null ? resolvedDaysUntil : targetDays + 7} days from Race Day (${targetDays} days before Race Week begins). Generate an EXACT ${targetDays}-day bridge block (sequenceOrder 1 through ${targetDays}) so finishing this block lands them cleanly at the start of Race Week (7 days out). Include 1 sharp goal-pace touch/tune-up without creating excessive fatigue, plus steady aerobic maintenance and recovery.`;
+    } else if (effectiveOpenFlow) {
+        blockModeDirective = `1. OPEN FLOW MODE (GOAL-FREE ROLLING FLOW — NO MULTI-STAGE DEADLINE): The athlete is training in open-ended Open Flow mode driven directly by their Athlete Profile (Ability/Fitness Level: ${profile?.fitnessLevel || 'intermediate'}, Current Pace: ~${abilityPace}/mi, Days Available: ${profile?.daysAvailable || 4}/wk, Daily Time Budget: ${profile?.desiredWorkoutLength || 45} mins/day, Athlete Why: "${profile?.why || 'Stay healthy and active'}")${openFlowFocus ? `. Weekly Steering Preference: "${openFlowFocus}"` : ''}. Generate a balanced, energizing ${targetDays}-day Flow that maintains fitness, progresses smoothly from their recent 14-day history, honors their time and equipment limits, and gives meaningful room to any enabled Ongoing Secondary Goal without peaking/race pressure.`;
     }
+
+    const secondaryGoalDirective = secondaryGoal ? `
+ONGOING ATHLETE SECONDARY GOAL (Intermediate/Advanced Concurrent Focus):
+- Secondary Goal: "${secondaryGoal.label}"${secondaryGoal.notes ? ` (Details: ${secondaryGoal.notes})` : ''}
+- Coaching Balance Rule: Maintain a smart weekly/block balance across primary-specific sessions (~75-80% priority when on a Race/Milestone Goal, or up to ~40-50% spotlight during Open Flow), dedicated secondary-specific strength/power sessions (e.g., plyometrics/vertical jump power, upper-body strength, or mobility durability), and occasional natural crossover sessions (e.g., short hill sprints or tendon stiffness work) rather than forcing every workout to serve both goals.
+- Interference & Taper Guardrail: NEVER schedule high-CNS plyometrics or heavy lower-body power the day before Z-4 speed intervals or high-impact sport anchors.${(profile?.primaryGoal === 'race' && resolvedDaysUntil !== null && resolvedDaysUntil <= 14) ? ' TAPER OVERRIDE: Race Day is <=14 days away — dial back/pause secondary plyometric load so legs arrive fresh and springy.' : ''}
+` : '';
+
+    const anchorsDirective = cleanAnchors.length > 0 ? `
+PRE-SCHEDULED RECURRING WEEKLY ANCHORS FOR THIS FLOW (MUST BE HONORED ON EXACT sequenceOrder SLOTS):
+${cleanAnchors.map(a => `- Day ${a.sequenceOrder} (${a.weekday || 'Scheduled'}): "${a.title}" | Type: ${a.type || 'sport'} | Est. Duration: ${a.estimatedDurationMins || 60} mins | Expected Effort: Zone ${a.expectedEffortZone || 3}/5 | Impact: ${a.impactProfile || 'lower_moderate'}${a.defaultDistance ? ` | Distance: ${a.defaultDistance} mi` : ''}${a.notes ? ` | Notes: ${a.notes}` : ''}`).join('\n')}
+ANCHOR LOAD-BALANCING RULES:
+- Include each scheduled anchor above on its EXACT sequenceOrder day (keep its title and estimated duration/effort).
+- Program surrounding days safely around anchor fatigue (e.g., avoid Z-4 track intervals immediately after a Z-4 lower-impact court sport or heavy run club).
+- If an anchor is heavy (duration >= 45 mins OR effort Zone >= 4), treat it as the full session for that sequenceOrder (do NOT stack another hard workout on that day).
+- If an anchor is light/short (duration <= 35 mins AND effort Zone <= 2) and fits the athlete's goals/time, you may optionally pair ONE complementary short session of a different type on that same sequenceOrder.
+` : '';
     
     // Format Training Load & Consistency Signals
     let metricsContext = "";
@@ -385,17 +530,17 @@ User Profile:
 - Next-Block / Gateway Override Notes: ${profile?.gatewayOverrideNotes || 'None'}
 - Prescriptive Meals Enabled: ${prescriptiveMealsEnabled ? 'Yes' : 'No'}
 ${prescriptiveMealsEnabled ? `- Dietary Preferences/Allergies: ${dietaryNotes}` : ''}
-${profile?.primaryGoal === 'race' ? `- Target Goal Race Pace: ${profile?.activeAdjustedGoal || 'N/A'} min/mi\n- Target Race Distance: ${resolvedDistance}\n${resolvedTargetDate ? `- Target Race Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}\n` : ''}${profile?.raceWeekNotes ? `- Race Week Commitments/Notes: ${profile.raceWeekNotes}\n` : ''}` : ''}- Current Estimated Fitness Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'} min/mi
-${metricsContext}
+${profile?.primaryGoal === 'race' ? `- Target Goal Race Pace: ${profile?.activeAdjustedGoal || 'N/A'} min/mi\n- Target Race Distance: ${resolvedDistance}\n${resolvedTargetDate ? `- Target Race Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}\n` : ''}${profile?.raceWeekNotes ? `- Race Week Commitments/Notes: ${profile.raceWeekNotes}\n` : ''}` : (resolvedTargetDate ? `- Target Milestone Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}${profile?.targetWeight ? `\n- Target Weight Goal: ${profile.targetWeight} lbs` : ''}\n` : (profile?.targetWeight ? `- Target Weight Goal: ${profile.targetWeight} lbs\n` : ''))}- Current Estimated Fitness Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'} min/mi
+${secondaryGoalDirective}${anchorsDirective}${metricsContext}
 Recent Workout History (Last 2 Completed Blocks / Up to 14 Activities):
 ${historyContext}
 
-${profile?.macrocyclePlan ? `\nOverarching Macrocycle Plan:\n${JSON.stringify(profile.macrocyclePlan, null, 2)}\n(Use this to maintain narrative context for the current phase)` : ''}
+${(!effectiveOpenFlow && profile?.macrocyclePlan && profile.macrocyclePlan.length > 0) ? `\nOverarching Macrocycle Plan:\n${JSON.stringify(profile.macrocyclePlan, null, 2)}\n(Use this to maintain narrative context for the current phase)` : ''}
 
-The user is entering Macrocycle Phase ${phaseIndex || 1}.
+${effectiveOpenFlow ? 'The athlete is in Open Flow mode (no fixed macrocycle phases).' : `The user is entering Macrocycle Phase ${phaseIndex || 1}.`}
 
 ${blockModeDirective}
-${isRaceWeek || isVictoryLap ? 'Skip heavy strength guides for this block (return an empty strengthGuides array unless prescribing light bodyweight mobility).' : `If strength training is Yes, include at least 1-2 "strength" workouts.
+${isRaceWeek || (isVictoryLap && !isPostBreakVictoryLap) ? 'Skip heavy strength guides for this block (return an empty strengthGuides array unless prescribing light bodyweight mobility).' : `If strength training is Yes, include at least 1-2 "strength" workouts.
 For main strength workouts, ALWAYS link them to a Strength Guide by generating 1 to 3 specific Strength Guides for the week (assigned unique IDs like "A", "B", "C"), setting 'strengthGuideReference' to that exact ID, and setting 'activities' to a single placeholder item (e.g. [{ "name": "Strength Circuit A", "type": "work" }]). Do NOT list custom strength exercises inline inside 'activities' for main strength workouts. Inline activities in 'activities' should only be used for warmups ("prep") or cooldowns ("cool").`}
 SEQUENCE ORDER RULES: For days 1 through ${targetDays}, every day must have at least one activity (which could be cardio, strength, or rest). You may assign a maximum of TWO activities per day on non-rest days if it fits the user's goals (EXCEPT on Race Day, where ONLY the single race workout is scheduled). If you assign two activities on the same day, they MUST NOT be of the same type (e.g., one cardio and one strength is allowed. Two cardio or two strength is forbidden). If a day is a 'rest' day, there must be NO other activities scheduled on that day. IMPORTANT: When stacking, you MUST create two completely separate workout objects in the JSON array (one for the cardio, one for the strength) with the same sequenceOrder. DO NOT combine them into a single workout object.
 
@@ -418,7 +563,7 @@ ${nutInstructionBlock}
    - 'equipmentRequired' MUST be strictly chosen from their Available Equipment list (e.g. 'Dumbbells', 'Bodyweight').
    - 'coachingCue' MUST be 1 short, actionable form tip focusing on bio-mechanics and taking any reported acute injuries into account.
 7. Time Constraints: The user has a daily time limit of ${profile?.desiredWorkoutLength || 'Unlimited'} minutes. Keep total duration within their limit.
-8. CRITICAL 'type' Validation: The 'type' field of a workout MUST be exactly one of these strings: "run", "walk", "bike", "swim", "easy", "fast", "long", "tempo", "interval", "recovery", "base", "aerobic", "strength", "rest". Do not invent new types.
+8. CRITICAL 'type' Validation: The 'type' field of a workout MUST be exactly one of these strings: "run", "walk", "bike", "swim", "easy", "fast", "long", "tempo", "interval", "recovery", "base", "aerobic", "strength", "sport", "yoga", "stretching", "rest". Do not invent new types.
 9. CRITICAL STRUCTURED INTERVAL DIRECTIVE: For any interval, track, tempo interval, or speed session (where workoutCategory is 'intervals' or type is 'interval'/'tempo'/'fast' with reps):
    - You MUST set 'intervalRepCount' to the integer rep count (e.g. 3, 5, 8).
    - You MUST set 'intervalType' to 'time' or 'distance'.
@@ -523,7 +668,9 @@ Return ONLY a valid JSON object matching this exact structure:
                 seenActivities[day] = new Set();
             }
             
-            const broadType = w.type === 'rest' ? 'rest' : (w.type === 'strength' ? 'strength' : 'cardio');
+            const broadType = w.type === 'rest'
+                ? 'rest'
+                : (w.type === 'strength' ? 'strength' : (['yoga', 'stretching'].includes(w.type) ? 'mobility' : 'cardio'));
             
             if (broadType === 'rest' && seenActivities[day].size > 0) {
                 return; // Can't have rest if already scheduled something else
@@ -578,6 +725,7 @@ Return ONLY a valid JSON object matching this exact structure:
                 isBridgeBlock: Boolean(isBridgeBlock),
                 isRaceWeekBlock: Boolean(isRaceWeek),
                 isVictoryLap: Boolean(isVictoryLap),
+                isOpenFlow: effectiveOpenFlow,
                 isRaceDay: Boolean(w.isRaceDay || (isRaceWeek && Number(w.sequenceOrder) === targetDays && w.type !== 'rest')),
                 workoutTitle: workoutTitle,
                 isCircuit: isCircuit,
@@ -590,6 +738,67 @@ Return ONLY a valid JSON object matching this exact structure:
                 rpeScore: null
             };
         });
+
+        // Guarantee every checked Scheduled Anchor is preserved on its projected sequenceOrder slot
+        if (cleanAnchors.length > 0 && !isRaceWeek) {
+            cleanAnchors.forEach((anc, aIdx) => {
+                const seq = Number(anc.sequenceOrder);
+                const dayList = workouts.filter(w => Number(w.sequenceOrder) === seq);
+                const matched = dayList.find(w =>
+                    (w.workoutTitle && anc.title && w.workoutTitle.toLowerCase().includes(anc.title.toLowerCase().slice(0, 8))) ||
+                    (anc.type && w.type === anc.type)
+                );
+                if (matched) {
+                    matched.isRecurringAnchor = true;
+                    matched.anchorId = anc.anchorId || anc.id || null;
+                    matched.anchorWeekday = anc.weekday || null;
+                    if (!matched.targetDuration && anc.estimatedDurationMins) matched.targetDuration = Number(anc.estimatedDurationMins);
+                    if (!matched.targetRPE && anc.expectedEffortZone) matched.targetRPE = Number(anc.expectedEffortZone);
+                } else {
+                    // Remove rest on this slot before placing anchor
+                    workouts = workouts.filter(w => !(Number(w.sequenceOrder) === seq && w.type === 'rest'));
+                    const isHeavyAnchor = (Number(anc.estimatedDurationMins) >= 45) || (Number(anc.expectedEffortZone) >= 4);
+                    if (isHeavyAnchor) {
+                        workouts = workouts.filter(w => Number(w.sequenceOrder) !== seq);
+                    } else {
+                        const existingOnSeq = workouts.filter(w => Number(w.sequenceOrder) === seq);
+                        if (existingOnSeq.length >= 2) {
+                            const dropId = existingOnSeq[existingOnSeq.length - 1].id;
+                            workouts = workouts.filter(w => w.id !== dropId);
+                        }
+                    }
+                    workouts.push({
+                        id: "ai-anc-" + Date.now() + "-" + aIdx,
+                        phaseNumber: phaseIndex || 1,
+                        sequenceOrder: seq,
+                        blockId: blockId,
+                        expectedBlockLength: targetDays,
+                        isOpenFlow: effectiveOpenFlow,
+                        isRecurringAnchor: true,
+                        anchorId: anc.anchorId || anc.id || null,
+                        anchorWeekday: anc.weekday || null,
+                        workoutTitle: anc.title || 'Scheduled Activity',
+                        type: anc.type || 'sport',
+                        workoutCategory: anc.type === 'strength' ? 'strength' : (['run', 'easy', 'long', 'tempo', 'fast'].includes(anc.type) ? 'continuous_run' : 'cross_training'),
+                        isSpeedWorkout: false,
+                        isBenchmark: false,
+                        targetDuration: Number(anc.estimatedDurationMins) || 60,
+                        targetDistance: anc.defaultDistance ? parseFloat(anc.defaultDistance) : null,
+                        targetRPE: Number(anc.expectedEffortZone) || 3,
+                        distanceDuration: anc.defaultDistance ? `${anc.defaultDistance} mi` : `${Number(anc.estimatedDurationMins) || 60} mins`,
+                        targetInstructions: anc.notes || `Scheduled ${anc.weekday || 'weekly'} session (${anc.estimatedDurationMins || 60} mins, Zone ${anc.expectedEffortZone || 3}).`,
+                        jitPreparationTip: `Hydrate well and fuel lightly 60-90 mins before ${anc.title || 'your scheduled session'}.`,
+                        strengthGuideReference: null,
+                        activities: [],
+                        completed: false,
+                        dateExecuted: null,
+                        actualLoggedPace: null,
+                        rpeScore: null
+                    });
+                }
+            });
+            workouts.sort((a, b) => (Number(a.sequenceOrder) || 1) - (Number(b.sequenceOrder) || 1));
+        }
 
         // Guarantee Race Day flag exists on final step when generating a Race Week block
         if (isRaceWeek && workouts.length > 0 && !workouts.some(w => w.isRaceDay)) {
@@ -620,15 +829,17 @@ exports.generateMacrocyclePlan = onCall({
     const { profile } = request.data;
     
     let timelineInstruction = "timeline";
-    if (profile?.primaryGoal === 'race' && profile?.dynamicGoalData?.targetDate) {
-        const targetDate = new Date(profile.dynamicGoalData.targetDate);
+    const resolvedMacroTargetDate = profile?.dynamicGoalData?.targetDate || profile?.targetDate || null;
+    if (resolvedMacroTargetDate) {
+        const targetDate = new Date(resolvedMacroTargetDate);
         const now = new Date();
         const diffTime = targetDate - now;
         if (diffTime > 0) {
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            const diffWeeks = Math.round(diffDays / 7);
-            const diffMonths = Math.round(diffDays / 30.44);
-            timelineInstruction = `a STRICT ${diffWeeks}-week (${diffMonths}-month) timeline until their race`;
+            const diffWeeks = Math.max(4, Math.round(diffDays / 7));
+            const diffMonths = Math.max(1, Math.round(diffDays / 30.44));
+            const goalNoun = profile?.primaryGoal === 'race' ? 'their race' : `their target milestone (${profile?.journeyTitle || 'goal date'})`;
+            timelineInstruction = `a STRICT ${diffWeeks}-week (${diffMonths}-month) timeline until ${goalNoun}`;
         }
     } else if (profile?.primaryGoal === 'health') {
         timelineInstruction = "a STRICT 12-week foundational timeline consisting of exactly three 4-week macrocycles";
@@ -652,10 +863,11 @@ The user provides their details:
 - Age: ${profile?.age || 'Unknown'}, Weight: ${profile?.weight || 'Unknown'} lbs, Sex: ${profile?.sex || 'Unknown'}
 - Fitness Level: ${profile?.fitnessLevel || 'Unknown'}
 - Primary Goal: ${profile?.primaryGoal || 'Unknown'}
-- Days Available to Train: ${profile?.daysAvailable || 4} days/week
+- Days Available to Train: ${profile?.daysAvailable || 4} days/week (${profile?.desiredWorkoutLength || 45} mins/day)
+- Goal Title: ${profile?.journeyTitle || 'Personal Fitness Goal'}${profile?.journeyDescription ? `\n- Goal Description: ${profile.journeyDescription}` : ''}
 - Personal Constraints/Notes: ${profile?.userBaselineNotes || 'None'}
-- Deep Motivation (Why?): ${profile?.whyMotivation || 'None'}
-${profile?.primaryGoal === 'race' ? `- Target Distance: ${profile?.dynamicGoalData?.targetDistance || 'N/A'}\n- Target Date: ${profile?.dynamicGoalData?.targetDate || 'N/A'}` : ''}
+- Deep Motivation (Athlete Why): ${profile?.whyMotivation || profile?.why || 'None'}
+${(profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? `- Ongoing Secondary Focus: ${profile.secondaryGoal.label}${profile.secondaryGoal.notes ? ` (${profile.secondaryGoal.notes})` : ''}\n` : ''}${profile?.targetWeight ? `- Target Weight Goal: ${profile.targetWeight} lbs (Current: ${profile?.weight || 'Unknown'} lbs)\n` : ''}${profile?.primaryGoal === 'race' ? `- Target Distance: ${profile?.dynamicGoalData?.targetDistance || 'N/A'}\n- Target Race Date: ${resolvedMacroTargetDate || 'N/A'}` : (resolvedMacroTargetDate ? `- Target Milestone Date: ${resolvedMacroTargetDate}` : '')}
 ${profile?.primaryGoal === 'recovery' ? `- Nature of Break: ${profile?.dynamicGoalData?.natureOfBreak || 'N/A'}\n- Current Phase: ${profile?.dynamicGoalData?.currentPhase || 'N/A'}` : ''}
 ${prevGoalSection}
 
@@ -815,15 +1027,26 @@ exports.generateSecondaryWorkout = onCall({
     cors: true,
     timeoutSeconds: 60
 }, async (request) => {
-    const { targetType, sequenceOrder, currentPhaseIndex, profileContext } = request.data;
-    
-    const prompt = `You are a professional elite running coach AI and health nutritionist.
-The user wants to add a secondary workout to their day today. The requested activity type is: "${targetType}".
-Their current active goal is: ${profileContext?.goal || "general fitness"}.
-Their current block includes the following primary activities:
-${profileContext?.currentBlock ? JSON.stringify(profileContext.currentBlock) : "N/A"}
+    const { targetType, sequenceOrder, currentPhaseIndex, profileContext, fullProfile, recentHistory, userRequestNotes } = request.data;
+    const p = fullProfile || {};
+    const equipStr = Array.isArray(p.equipmentList) && p.equipmentList.length > 0 ? p.equipmentList.join(', ') : 'Bodyweight / Standard';
+    const secGoalStr = (p.secondaryGoal && p.secondaryGoal.enabled && p.secondaryGoal.label) ? p.secondaryGoal.label : 'None';
 
-Please generate a short, complimentary session tailored to this week's active block.
+    const prompt = `You are a professional elite running coach AI and health nutritionist.
+The user wants to add a secondary workout to Day ${sequenceOrder || 1} of their active Flow. The requested activity type is: "${targetType}".
+Athlete Full Context:
+- Primary Goal: ${p.primaryGoal || profileContext?.goal || "general fitness"}
+- Fitness Level: ${p.fitnessLevel || 'intermediate'} | Est. Pace: ${p.currentEstimated5k || p.baseline5k || 'N/A'}/mi
+- Time Budget: ${p.desiredWorkoutLength || 45} mins/day
+- Available Equipment: ${equipStr}
+- Chronic Limitations: ${p.chronicLimitations || 'None'} | Acute Injuries: ${p.acuteInjuries || 'None'}
+- Ongoing Secondary Goal: ${secGoalStr}
+- User Notes / Request: ${userRequestNotes || 'None'}
+- Active Flow Surrounding Sessions:
+${profileContext?.currentBlock ? JSON.stringify(profileContext.currentBlock) : "N/A"}
+${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent Completed History (last ${Math.min(5, recentHistory.length)}): ${recentHistory.slice(-5).map(h => `${h.workoutTitle} (${h.type}, RPE ${h.rpeScore || h.effortZone || '?'})`).join('; ')}` : ''}
+
+Please generate a safe, complementary session tailored to this athlete's equipment, injuries, and surrounding Flow load.
 For example, if the type is "yoga" or "stretching", provide a recovery/mobility flow. If the type is "core", provide a quick core circuit. If the type is "run", provide a very easy recovery or short interval run depending on what they are lacking this week.
 CRITICAL TARGET PACE DIRECTIVE: If specifying a target pace, output a SINGLE discrete target pace in MM:SS format (e.g. '7:08'). NEVER return a range like '7:00-7:15'. Return the exact midpoint.
 CRITICAL TIMING DIRECTIVE: If specifying interval durations or timed holds, use integer seconds (e.g. 315, 45) or integer minutes (e.g. 5), and format 'repsDistanceTime' with clean MM:SS strings (e.g. '5:15 @ 7:08'). NEVER output decimal strings like '5.25 mins' or '5.25 reps'.
@@ -910,7 +1133,7 @@ User Profile:
 - Age: ${profile?.age || 'Unknown'}, Weight: ${profile?.weight || 'Unknown'} lbs, Height: ${profile?.heightInches || 'Unknown'} inches, Sex: ${profile?.sex || 'Unknown'}
 - Fitness Level: ${profile?.fitnessLevel || 'Unknown'}
 - Primary Goal: ${profile?.primaryGoal || 'Unknown'}
-- Prescriptive Meals Enabled: ${prescriptiveMealsEnabled ? 'Yes' : 'No'}
+${(profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? `- Ongoing Secondary Goal: ${profile.secondaryGoal.label}\n` : ''}${profile?.targetWeight ? `- Target Weight: ${profile.targetWeight} lbs\n` : ''}- Prescriptive Meals Enabled: ${prescriptiveMealsEnabled ? 'Yes' : 'No'}
 ${prescriptiveMealsEnabled ? `- Dietary Preferences/Allergies: ${dietaryNotes}` : ''}
 
 Generate updated nutrition heuristics for this user:
@@ -938,19 +1161,31 @@ exports.modifySingleWorkout = onCall({
     cors: true,
     timeoutSeconds: 60
 }, async (request) => {
-    const { profile, currentWorkout, userNotes } = request.data;
+    const { profile, currentWorkout, userNotes, surroundingWorkouts, recentHistory } = request.data;
     if (!currentWorkout || !userNotes) {
         throw new HttpsError("invalid-argument", "Missing currentWorkout or userNotes.");
     }
 
+    const equipStr = Array.isArray(profile?.equipmentList) && profile.equipmentList.length > 0 ? profile.equipmentList.join(', ') : 'None / Bodyweight';
+    const secGoalStr = (profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? profile.secondaryGoal.label : 'None';
+    const blockContextStr = Array.isArray(surroundingWorkouts) && surroundingWorkouts.length > 0
+        ? surroundingWorkouts.map(w => `Day ${w.sequenceOrder}: ${w.workoutTitle} (${w.type}, Z-${w.targetRPE || 2}, ${w.completed ? 'Done' : 'Upcoming'})`).join('\n')
+        : 'N/A';
+
     const prompt = `You are an elite endurance training coach AI.
-The user wants to replace/modify a single workout in their current training block due to schedule changes, fatigue, or preferences.
+The user wants to replace/modify a single workout in their current training Flow due to schedule changes, fatigue, or preferences.
 
 User Profile:
-- Goal: ${profile?.primaryGoal || 'general fitness'}
+- Goal: ${profile?.primaryGoal || 'general fitness'} | Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'}/mi
 - Fitness Level: ${profile?.fitnessLevel || 'intermediate'}
 - Minutes Available per Day: ${profile?.desiredWorkoutLength || 'Unlimited'}
+- Available Equipment: ${equipStr}
+- Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
+- Ongoing Secondary Goal: ${secGoalStr}
 - Personal Notes: ${profile?.userBaselineNotes || 'None'}
+- Surrounding Flow Schedule:
+${blockContextStr}
+${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent History: ${recentHistory.slice(-5).map(h => `${h.workoutTitle} (${h.type}, RPE ${h.rpeScore || h.effortZone || '?'})`).join('; ')}` : ''}
 
 Current Workout Being Replaced:
 - Title: ${currentWorkout.workoutTitle}
@@ -1034,6 +1269,98 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     } catch (error) {
         console.error("Error modifying single workout:", error);
         throw new HttpsError("internal", "Failed to generate replacement workout.", error.message);
+    }
+});
+
+exports.evaluateExternalActivityImpact = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 60
+}, async (request) => {
+    const { profile, externalActivity, todayWorkouts, remainingBlockWorkouts, history } = request.data || {};
+    if (!externalActivity) {
+        throw new HttpsError("invalid-argument", "Missing externalActivity details.");
+    }
+
+    const equipStr = Array.isArray(profile?.equipmentList) && profile.equipmentList.length > 0 ? profile.equipmentList.join(', ') : 'Bodyweight';
+    const secGoalStr = (profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? profile.secondaryGoal.label : 'None';
+    const todayStr = Array.isArray(todayWorkouts) && todayWorkouts.length > 0
+        ? todayWorkouts.map(w => `ID=${w.id} | Day ${w.sequenceOrder}: "${w.workoutTitle}" (type=${w.type}, dist=${w.targetDistance || 'N/A'} mi, dur=${w.targetDuration || 'N/A'} mins, Z-${w.targetRPE || 2}, completed=${!!w.completed})`).join('\n')
+        : 'None scheduled today';
+    const laterStr = Array.isArray(remainingBlockWorkouts) && remainingBlockWorkouts.length > 0
+        ? remainingBlockWorkouts.map(w => `ID=${w.id} | Day ${w.sequenceOrder}: "${w.workoutTitle}" (type=${w.type}, dist=${w.targetDistance || 'N/A'} mi, dur=${w.targetDuration || 'N/A'} mins, Z-${w.targetRPE || 2})`).join('\n')
+        : 'None remaining in this Flow';
+
+    const prompt = `You are an elite endurance and hybrid training coach AI.
+An athlete just completed an external/unplanned activity today and wants to know how to adjust today's planned session (and optionally later uncompleted days in their active Flow) so they stay fresh, injury-free, and guilt-free.
+
+Athlete Profile:
+- Goal: ${profile?.primaryGoal || 'general fitness'} | Fitness Level: ${profile?.fitnessLevel || 'intermediate'}
+- Current Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'}/mi
+- Equipment: ${equipStr}
+- Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
+- Ongoing Secondary Goal: ${secGoalStr}
+
+External Activity Completed Today:
+- Title: "${externalActivity.title || externalActivity.type}"
+- Type: ${externalActivity.type || 'sport'}
+- Duration: ${externalActivity.duration || 'N/A'} mins${externalActivity.distance ? ` | Distance: ${externalActivity.distance} mi` : ''}
+- Effort Zone: Zone ${externalActivity.effortZone || 3}/5${externalActivity.avgHeartRate ? ` | Avg HR: ${externalActivity.avgHeartRate} BPM` : ''}
+- Notes: "${externalActivity.notes || 'None'}"
+
+Today's Planned Activity (Not Yet Completed):
+${todayStr}
+
+Later Uncompleted Activities in This Flow:
+${laterStr}
+
+DECISION FRAMEWORK (choose EXACTLY ONE verdict):
+1. "keep_as_is": The external activity worked a clearly different muscle group or was very light (e.g., upper-body lift or casual walk before an easy run). Athlete can safely do today's planned activity as written.
+2. "reduce_today": Meaningful overlap or moderate fatigue. Dial back today's planned activity (e.g., shorten a 4 mi Tempo into a 15-20 min Z-2 flush or 15 min mobility stretch). Populate "todayReplacement" with the lighter workout object keeping the exact id and sequenceOrder of today's primary uncompleted workout.
+3. "satisfy_today": The external activity fully met or exceeded today's training stimulus (e.g., 90 min Z-4 volleyball or long hike on an easy run / strength day). Recommend marking today's planned workout satisfied with zero guilt!
+4. "rebalance_later_jit": In addition to reducing or satisfying today's workout, recommend adjusting ONE later uncompleted workout in the active Flow (e.g., moving tomorrow's Z-4 intervals back by 1 day or softening it so legs/calves recover). Populate "todayAction" ("keep" | "reduce" | "satisfy"), optional "todayReplacement", AND "laterDayAdjustment".
+
+Return ONLY a valid JSON object matching this exact schema (no markdown wrappers):
+{
+  "verdict": "keep_as_is" | "reduce_today" | "satisfy_today" | "rebalance_later_jit",
+  "todayAction": "keep" | "reduce" | "satisfy",
+  "headline": "Short crisp headline (max 55 chars)",
+  "explanation": "Clear 2-sentence sports-science explanation tailored to their muscles/fatigue.",
+  "targetTodayWorkoutId": "Exact ID of today's uncompleted workout or null",
+  "todayReplacement": {
+    "id": "same id",
+    "sequenceOrder": 1,
+    "workoutTitle": "Lighter Replacement Title",
+    "type": "easy | recovery | walk | rest | strength | stretching",
+    "workoutCategory": "continuous_run | strength | rest | cross_training",
+    "isSpeedWorkout": false,
+    "isBenchmark": false,
+    "targetDistance": null,
+    "targetDuration": 20,
+    "targetRPE": 2,
+    "targetPaceZone": "easy",
+    "targetInstructions": "Under 100 chars",
+    "jitPreparationTip": "Short tip",
+    "activities": []
+  } | null,
+  "laterDayAdjustment": {
+    "targetWorkoutId": "Exact ID from Later Uncompleted Activities",
+    "action": "swap_with_next_easy_or_rest" | "soften",
+    "summary": "1-sentence description of the later-day rebalance",
+    "softenedWorkout": null
+  } | null
+}`;
+
+    try {
+        const parsed = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
+        return parsed;
+    } catch (error) {
+        console.error("Error evaluating external activity impact:", error);
+        throw new HttpsError("internal", "Failed to evaluate external activity impact.", error.message);
     }
 });
 

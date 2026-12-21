@@ -1,7 +1,7 @@
 # YourFlow: Dynamic & Adaptive Training Engine
 ## User Guide & Core Feature Reference
 
-Welcome to **YourFlow** (v3.3), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
+Welcome to **YourFlow** (v3.4), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
 
 ---
 
@@ -58,17 +58,18 @@ Because cardiovascular and run training involve significant physical impact and 
 > *You are strictly, personally responsible for your own training decisions and physical exertion limits. YourFlow is an automated reference tool, not a medical professional. Consult your physician before beginning any athletic program.*
 
 ### 2.2 Multi-Step Intake Parameters
-The intake collects quantitative metrics to calibrate your training baseline:
+The intake collects enduring Athlete Profile metrics alongside your chosen training mode:
 * **Profile ID**: Unique handle (e.g., `Bkas724`) used for multi-device Firestore sync.
-* **Journey Title & Description**: Emotional hook (e.g., "Thanksgiving 5K Quest") and personal motivation.
-* **Baseline Run Pace & Distance**: Recent reference effort (e.g., 3.1 miles at 7:30 min/mile) used to calculate your initial VDOT score.
-* **Target Horizon Date**: Goal date for race or milestone completion.
-* **Desired Workout Duration**: Preferred duration per session (e.g., 30–45 minutes).
+* **Athlete Why**: Your enduring personal motivation that stays on your Athlete Profile across every Goal and Open Flow.
+* **Three Goal Modes**:
+  1. **Health / General Fitness**: Build healthy habits, lose weight, or prep for an **optional Target Milestone Date** (e.g., Wedding, Vacation, Season Start). Includes a **4-Tier AI Target Weight Calculator (`Propose`)** that evaluates your body metrics, fitness level, schedule, and target date to suggest 4 medically safe tiers (`Gentle`, `Steady`, `Ambitious`, `Peak Focus`) respecting BMI `18.5` floors and weight-class weekly caps.
+  2. **Distance / Race Goal**: Structured multi-phase preparation toward a specific race distance, date, and target pace (with 4-tier AI Pace Proposals and automatic Race Week Hub).
+  3. **Open Flow (No Deadline)**: Rolling 7-day Flows right from Day 1 (or seamlessly after any Goal / Victory Lap) with no multi-phase roadmap or countdown deadline—driven by your Athlete Why, ability, days/time budget, equipment, Ongoing Secondary Goal, and Scheduled Activities.
+* **Desired Workout Duration & Weekly Cadence**: Preferred days/week and minutes/session (e.g., 4 days/week, 45 minutes).
 * **Hardware & Equipment Inventory**: Available cross-training tools (Treadmill, Dumbbells, Pull-up Bar, Bicycle).
-* **Challenge Intensity Tier**: Training aggressiveness selection (Conservative, Moderate, Aggressive, Elite).
 
 ### 2.3 Macrocycle AI Generation & Review
-Upon submitting intake parameters, the AI Engine generates a customized multi-phase macrocycle roadmap (e.g., *Phase 1: Base Foundation*, *Phase 2: Aerobic Expansion*, *Phase 3: Threshold Sharpening*). Users review and accept the roadmap before entering the main dashboard.
+For **Distance / Race** and **Health / Milestone** goals, the AI Engine generates a customized multi-phase macrocycle roadmap (computing exact weeks from your Target Date whenever provided). Choosing **Open Flow (No Deadline)** skips the macrocycle review and launches straight into Week 1.
 
 ---
 
@@ -80,13 +81,13 @@ The application navigation is organized into clean visual views (tabs):
 **Goal**: Serve as your primary daily cockpit—giving you immediate clarity on today's single focus without overanalysis.
 
 * **Mindset Kick (Motivational Popup)**: A floating mindset banner delivering punchy, funny, anti-excuse sayings (e.g., *"You can suck, but you can't skip."*, *"I wonder what would happen if you worked out today."*). Automatically surfaces once per week using a non-repeating shuffle rotation, equipped with a 🎲 roll button to cycle sayings on demand and a 1-tap dismiss.
-* **Today's Activity Card**: Displays the immediate activity queued by your active **Flow**, highlighting target pace, exact duration, Zone badge, a clear **`Start Cockpit`** (or **`Recovery Day`** on Rest Days) pill, an inline clickable **`Prep:`** teaser strip, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and a **Quick Adjust Footer Bar** (`Swap / Modify`, `Take Recovery Day` / `Pull Next Workout`, and `+ Add Activity`).
-* **Smart Recovery Day Continuity**: Explicit Recovery Days clearly indicate a rest/recovery day. If 2+ calendar days elapse since your last logged activity and your next scheduled slot is an uncompleted Recovery Day, the engine silently marks that Recovery Day complete and opens Home directly on your next active workout. Even if you mark a Recovery Day today and later feel good to train, a 1-tap **`Feeling fresh? Start Next Workout Today`** button unlocks the next session without penalties.
+* **Today's Activity Card**: Displays the immediate activity queued by your active **Flow**, highlighting target pace, exact duration, Zone badge, a clear **`Start Cockpit`** (or **`Recovery Day`** on Rest Days) pill, an inline clickable **`Prep:`** teaser strip, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and a **Quick Adjust Footer Bar** (`Swap / Modify`, `Take Recovery Day` / `Pull Next Workout`, **`Skipped this week`** on recurring scheduled activities, and **`Did Another Activity?`**).
+* **Smart Recovery Day Continuity & Optional Energy Stack**: Explicit Recovery Days clearly indicate a rest/recovery day. If 2+ calendar days elapse since your last logged activity and your next scheduled slot is an uncompleted Recovery Day, the engine silently marks that Recovery Day complete and opens Home directly on your next active workout. Even if you mark a Recovery Day today and later feel good to train, a 1-tap **`Feeling fresh? Start Next Workout Today`** button unlocks the next session without penalties. After returning from a 2+ day pause and **checking off your first workout**, if a safely complementary uncompleted session exists later in the Flow (e.g., Strength or Mobility after a low/moderate Run—never a second run or Z-4+ effort), a zero-pressure **Optional Energy Stack** chip offers a 1-tap **`Pull to Today`** option.
 * **Big Checkmark Box (Quick Complete)**: A single-click completion button located right on the action card. Because the card header provides full prescriptive context upfront, clicking this box logs the workout using the coach's target default metrics and appropriate inferred Effort Zone (`targetRPE` / workout-type zone) instantly with **zero typing** and zero friction.
 * **Ephemeral Weight Check-in & 1-Banner Launch Budget**: Launch banners follow a strict 1-Banner Launch Budget priority (Race Week > Weight Check-in > Weekly Mindset Kick) so alerts never stack. When enabled and >2 days since your last log, the weight check-in dissolves gently after 9 seconds without guilt.
 * **Daily Fuel & Health Insights Card**: Located solely on Home (removed duplicate from Analytics) to provide seamless movement preparation cues, hydration targets, and nutrition strategies (`Rest`, `Light`, `Hard`) that **automatically match today's active session intensity** with a clear `Matched` badge.
 * **Inline Gatekeeper Form & Morphing Station**: An interactive inline logging drawer for entering precise custom paces, split times, RPE scores, heart rate, or notes. When expanded, the top action station cleanly morphs into **Submit** and **Cancel** buttons, eliminating clutter and preserving screen space. An ergonomic full-width **Submit Workout Metrics** action bar is also anchored at the bottom of the drawer for easy one-handed mobile logging.
-* **Header Profile Menu & Quiet Sync Indicator**: Edit Profile, App Tour, and Sign Out live inside a single top-right Profile Menu (`fa-user-gear`), while the Sync Badge stays hidden when healthy and only surfaces for `Syncing...`, `Offline`, `Timeout`, `Error`, or `Onboarding`. Home title and motivation subtitles are clean read-only headers.
+* **Header Profile Menu, State-Aware Title & Quiet Sync Indicator**: Edit Profile, App Tour, and Sign Out live inside a single top-right Profile Menu (`fa-user-gear`), while the Sync Badge stays hidden when healthy and only surfaces for `Syncing...`, `Offline`, `Timeout`, `Error`, or `Onboarding`. The Home header dynamically reflects your active mode (`[Goal Title]` during active goals, **`Victory Lap`** during recovery laps, **`Open Flow`** in goal-free mode, or **`Goal Complete`** upon graduation) while keeping your enduring **Athlete Why** anchored directly beneath—and surfaces a subtle **`Start New Goal`** CTA button to the right of the title whenever you are in Victory Lap or Open Flow.
 
 ### 3.2 Training Journey & Timeline (`tab-journey`)
 **Goal**: Provide clear, distraction-free visibility into your overall macrocycle progress and active stage focus without cognitive overload.
@@ -96,9 +97,11 @@ The application navigation is organized into clean visual views (tabs):
   * **Completed Stages**: Solid green pills with a leading checkmark (`✓ 1`).
   * **Active Stage**: Indigo-outlined pill with an internal green progress fill measuring active phase activities completed out of total expected phase activities ($W \times 7$), labeled with the active stage number (`2`).
   * **Upcoming Stages**: Clean slate outline pills labeled with stage numbers (`3`).
-  * **Checkered Race Flag (🏁)**: Target flag icon at the end of the track representing race goal completion.
-* **Stage Spotlight Card**: Cleanly displays the name of the active/selected stage (e.g., *Speed Endurance & Threshold Expansion*) and its strategic focus description.
-* **Plan Focus & Your Why Card**: Inline-editable **Journey Title** and **Your Why / Motivation** fields directly on the Journey tab so athletes can refine or reinforce their personal goal statement on the fly without opening settings modals.
+  * **End-of-Track Milestone Icon**: Displays a **Checkered Race Flag (`🏁`)** strictly for Race Goals and a clean **Target Icon (`🎯`)** for dated Non-Race Health/Milestone Goals (never hijacking Race Week Hub or prompting for Race Results).
+* **Stage Spotlight Card / Victory Lap / Open Flow Home Base**: For time-bound Goals, displays the active/selected stage and strategic focus description (plus a **`Start a New Goal`** quick action on the Plan tab so you never have to dig into Settings). During a **Victory Lap**, replaces the finished goal's phase track with a clean **Victory Lap** card featuring 1-tap **`🎯 Start Next Goal`**, **`♾️ Switch to Open Flow`**, and **`View Goal Summary`** actions. In **Open Flow Mode**, replaces the multi-phase track with a calm **Open Flow Home Base** card summarizing your rolling Flow count, weekly cadence (`days/wk` & `mins/day`), active Secondary Goal, Weekly Anchors, and a 1-tap **`🎯 Start a New Goal`** CTA.
+* **Athlete Why & Active Goal Card**: Inline-editable **Athlete Why** (persists across goals) and **Goal Title** directly on the Plan tab so athletes can refine their motivation on the fly without opening settings modals.
+* **Ongoing Secondary Goal Card *(Intermediate & Advanced Only)***: Persists on your Athlete Profile across goals with a 1-tap ON/OFF toggle and presets (e.g., *Vertical Jump / Explosive Power*, *Upper-Body Strength*, *Mobility & Injury Resilience*, *Lean Body Composition*, or *Custom*). Coach balances primary-focused, secondary-focused, and occasional crossover workouts across each Flow while automatically tapering plyometric load 10–14 days before Race Day.
+* **Scheduled Activities (Recurring Weekly Anchors)**: Add up to 4 standing weekly commitments (e.g., *Wednesday Volleyball*, *Saturday Run Club*) with Weekday, Activity Type, Estimated Duration, Expected Effort Zone (`Z-1`–`Z-5`), Impact Profile, and a 1-tap **Season Pause** switch. Before generating or regenerating any Flow, active anchors appear with checked boxes so you can **uncheck any anchor for just that single week** in 1 click without changing your standing profile.
 
 ### 3.3 Analytics & Dynamic Pace Blueprint (`tab-analytics`)
 **Goal**: Track physiological adaptation, baseline pacing zones, and body metrics.
@@ -133,12 +136,13 @@ The application navigation is organized into clean visual views (tabs):
   * **Official Finish & 75% Guilt-Free Pace Progression Visual**: Highlights your finish time and connects your Day 1 Baseline to your Race Pace on a clean horizontal track—displaying your Goal pin only when you hit it (in gold) or finish within 75%–99% of your goal, and hiding the Goal pin cleanly below 75% so progress is celebrated without guilt.
   * **Work Strip & Flow Consistency**: Clean 3-number work summary (`Sessions`, `Miles`, `Active Hrs`) paired with the **Flow Consistency** visual tracking 85%+ Strong Flows, steady Flows, pauses, and Race Day.
   * **Race Breakdown & On-Demand Coach Debrief**: Displays visual mile split bars (pace, net elevation, avg HR), pacing strategy (`Negative Split`, `Even Pacing`, `Fast Start`), and automatic race-time weather from Open-Meteo (using GPX start coordinates/time or your race zip code). Click **`Analyze My Race`** on demand for positive, data-backed strengths and constructive coaching takeaways—saved permanently to your Trophy Case and passed to the AI Coach when you click **`Start Next Goal`**.
-  * **3 Guilt-Free Next Paths**: Choose a dynamic **Victory Lap (`1w` | `2w` | `3w`)** recovery Flow, **`Start Next Goal`** (pre-filled with your updated fitness and Coach Debrief), or **`Maintenance Flow`**.
+  * **3 Guilt-Free Next Paths**: Choose a dynamic **Victory Lap (`1w` | `2w` | `3w`)** recovery Flow, **`Start Next Goal`** (pre-filled with your updated fitness and Coach Debrief), or **`Open Flow`** (rolling weekly Flows with no deadline, plus 1-tap weekly steering chips like *Balanced Maintenance*, *Spotlight Secondary Goal*, *Keep Running Base*, or *Light & Easy Week*).
 
 ### 3.5 Active Flow (`tab-checklist`)
 **Goal**: View and customize every activity in your current 7-activity Flow without rigid calendar lock-in.
 
-* **Sequential Flow List**: Check off completed activities at your own pace, add a secondary activity, pull an upcoming activity to Today's Activity, swap days, regenerate your Flow, or trigger an emergency adaptation.
+* **Sequential Flow List**: Check off completed activities at your own pace, log or add activities on **any day (including Recovery Days)** via the unified **Log or Add Activity** sheet (`Log Activity I Did` or `Ask Coach to Build`), pull an upcoming activity to Today's Activity, swap days, regenerate your Flow (with 1-click checkboxes to skip any Scheduled Activity for just that week), or trigger an emergency adaptation.
+* **Update Plan Based on Other Activity Today**: Whenever you log an unplanned activity (like pickup volleyball, a long hike, or an extra lift) via `Did Another Activity?` or `+ activity`, Coach evaluates your effort and muscle overlap against Today's planned workout and later days in the Flow—proposing one of 4 user-confirmed options (`Keep Today As-Is`, `Lighter Alternative`, `Today's Goal Satisfied`, or `Rebalance Later in Flow`) with 1-tap **`Apply Coach Recommendation`** or **`Keep Original Plan`**.
 
 ### 3.6 Challenge Hub & Fog of War (`tab-turkey-trot`)
 **Goal**: Engage in head-to-head milestone quests and friendly athletic rivalries.

@@ -34,6 +34,52 @@ function updateOverallProgressMeter() {
         }
 
 function updateTimelineView(phaseIndex) {
+            const data = userProfileData || {};
+            const isOpenFlow = data.journeyStatus === 'open_flow' || data.primaryGoal === 'open_flow';
+            const isVictoryLap = data.journeyStatus === 'recovery_lap';
+            const titleEl = document.getElementById('journey-section-title');
+            const subEl = document.getElementById('journey-section-subtitle');
+            const pillsWrap = document.getElementById('journey-pills-track-wrap');
+            const simpleToggle = document.getElementById('journey-simple-toggle');
+            const goalTitleWrap = document.getElementById('journey-goal-title-wrap');
+            const startNewGoalQuickBtn = document.getElementById('journey-start-new-goal-btn');
+
+            if (isOpenFlow) {
+                if (titleEl) titleEl.innerText = 'Open Flow';
+                if (subEl) subEl.innerText = 'Rolling weekly Flows tailored to your Why, ability & schedule';
+                if (pillsWrap) pillsWrap.classList.add('hidden');
+                if (simpleToggle) simpleToggle.classList.add('hidden');
+                if (goalTitleWrap) goalTitleWrap.classList.add('hidden');
+                if (startNewGoalQuickBtn) startNewGoalQuickBtn.classList.add('hidden');
+                renderOpenFlowHomeBaseCard(data);
+                return;
+            }
+
+            if (isVictoryLap) {
+                const curWk = Number(data.victoryLapCurrentWeek) || 1;
+                const totWk = Number(data.victoryLapTotalWeeks) || 1;
+                if (titleEl) titleEl.innerText = 'Victory Lap';
+                if (subEl) subEl.innerText = `Week ${curWk} of ${totWk} • Easy transition before your next Goal`;
+                if (pillsWrap) pillsWrap.classList.add('hidden');
+                if (simpleToggle) simpleToggle.classList.add('hidden');
+                if (goalTitleWrap) goalTitleWrap.classList.add('hidden');
+                if (startNewGoalQuickBtn) startNewGoalQuickBtn.classList.add('hidden');
+                renderVictoryLapHomeCard(data);
+                return;
+            }
+
+            if (titleEl) titleEl.innerText = 'My Goal';
+            if (subEl) subEl.innerText = 'Stage progression and training focus';
+            if (pillsWrap) pillsWrap.classList.remove('hidden');
+            if (simpleToggle) simpleToggle.classList.remove('hidden');
+            if (goalTitleWrap) goalTitleWrap.classList.remove('hidden');
+            if (startNewGoalQuickBtn) {
+                startNewGoalQuickBtn.classList.remove('hidden');
+                startNewGoalQuickBtn.innerHTML = data.journeyStatus === 'completed'
+                    ? `<i class="fa-solid fa-bullseye text-indigo-400"></i> Start Next Goal`
+                    : `<i class="fa-solid fa-bullseye text-indigo-400"></i> Start a New Goal`;
+            }
+
             const phase = parseInt(phaseIndex) || (userProfileData ? (userProfileData.currentPhaseIndex || 1) : 1) || 1;
             const container = document.getElementById('timeline-3d-container');
             const pagination = document.getElementById('timeline-pagination');
@@ -136,7 +182,8 @@ function renderJourneyPillsTrack(activePhaseIndex) {
     const viewedPhase = parseInt(activePhaseIndex) || currentActivePhase;
     const totalPhases = plan.length;
     const resolvedTargetDate = typeof getProfileTargetDate === 'function' ? getProfileTargetDate(data) : data.targetDate;
-    const isRaceGoal = (data.primaryGoal || 'race') === 'race' || !!resolvedTargetDate || !!data.activeAdjustedGoal;
+    const isRaceGoal = (data.primaryGoal || 'race') === 'race';
+    const hasNonRaceMilestoneDate = !isRaceGoal && Boolean(resolvedTargetDate);
 
     // Determine expected weeks for each stage to calculate proportional flex widths
     const stageWeeks = plan.map((stage, idx) => {
@@ -215,13 +262,21 @@ function renderJourneyPillsTrack(activePhaseIndex) {
         }
     });
 
-    // Checkered Race Flag at the end if it's a race target
+    // End-of-track milestone icon: Checkered Flag strictly for Race Goals; Target icon for dated Non-Race Milestone Goals
     if (isRaceGoal) {
         const raceTargetLabel = data.journeyGoalTitle || data.journeyTitle || "Race Milestone";
         html += `
-            <div title="Target Goal: ${raceTargetLabel}" 
+            <div title="Target Race: ${raceTargetLabel}" 
                 class="w-8 h-8 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-400 flex items-center justify-center shadow-sm text-xs shrink-0 cursor-default">
                 <i class="fa-solid fa-flag-checkered text-amber-400 text-sm"></i>
+            </div>
+        `;
+    } else if (hasNonRaceMilestoneDate) {
+        const milestoneLabel = data.journeyGoalTitle || data.journeyTitle || "Target Milestone";
+        html += `
+            <div title="Target Milestone (${resolvedTargetDate}): ${milestoneLabel}" 
+                class="w-8 h-8 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shadow-sm text-xs shrink-0 cursor-default">
+                <i class="fa-solid fa-bullseye text-emerald-400 text-sm"></i>
             </div>
         `;
     }
@@ -287,6 +342,108 @@ function renderActiveStageSpotlight(phaseIndex) {
         </div>
     `;
 }
+
+function renderOpenFlowHomeBaseCard(data) {
+    const spotlightContainer = document.getElementById('journey-active-stage-card');
+    if (!spotlightContainer) return;
+
+    const flowsDone = Number(data?.openFlowBlocksCompleted) || 0;
+    const daysAvail = data?.daysAvailable || 4;
+    const minsAvail = data?.desiredWorkoutLength || 45;
+    const fitnessLbl = (data?.fitnessLevel || 'intermediate').replace(/_/g, ' ');
+    const secGoal = (data?.secondaryGoal && data.secondaryGoal.enabled && data.secondaryGoal.label)
+        ? data.secondaryGoal.label
+        : null;
+    const activeAnchorsCount = (Array.isArray(data?.recurringAnchors) ? data.recurringAnchors : []).filter(a => a && a.active !== false).length;
+
+    spotlightContainer.innerHTML = `
+        <div id="open-flow-home-base-card" class="bg-gradient-to-br from-teal-950/50 via-slate-900 to-slate-950 border border-teal-500/30 rounded-2xl p-4 md:p-5 shadow-lg relative overflow-hidden space-y-4">
+            <div class="absolute -top-10 -right-10 w-40 h-40 bg-teal-500/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-[10px] font-black uppercase tracking-widest text-teal-300 bg-teal-500/15 border border-teal-500/30 px-2.5 py-0.5 rounded-full">
+                            <i class="fa-solid fa-infinity mr-1"></i> Rolling Flow #${flowsDone + 1}
+                        </span>
+                        <span class="text-[10px] font-bold text-slate-400 capitalize">${fitnessLbl}</span>
+                    </div>
+                    <h3 class="text-lg md:text-xl font-black text-white tracking-tight">Open Flow Home Base</h3>
+                    <p class="text-xs text-slate-300">Steady weekly training guided by your Athlete Why, cadence, and active interests — no countdown pressure.</p>
+                </div>
+                <button type="button" id="btn-open-flow-start-new-goal" onclick="restartJourney()"
+                    class="shrink-0 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg shadow-indigo-950/40 transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                    <span>🎯</span> Start a New Goal
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 relative z-10 text-xs">
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Weekly Cadence</span>
+                    <span class="text-sm font-black text-white mt-0.5 block">${daysAvail} days/wk • ${minsAvail}m</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+                    <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Secondary Focus</span>
+                    <span class="text-xs font-bold ${secGoal ? 'text-violet-300' : 'text-slate-400'} mt-0.5 block truncate">${secGoal || 'None active'}</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 col-span-2 sm:col-span-1 flex items-center justify-between gap-2">
+                    <div>
+                        <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-500">Weekly Anchors</span>
+                        <span class="text-sm font-black text-teal-300 mt-0.5 block">${activeAnchorsCount} active</span>
+                    </div>
+                    <button type="button" onclick="openProfileModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[10px] font-bold cursor-pointer">
+                        Edit Cadence
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+window.renderOpenFlowHomeBaseCard = renderOpenFlowHomeBaseCard;
+
+function renderVictoryLapHomeCard(data) {
+    const spotlightContainer = document.getElementById('journey-active-stage-card');
+    if (!spotlightContainer) return;
+
+    const curWk = Number(data?.victoryLapCurrentWeek) || 1;
+    const totWk = Number(data?.victoryLapTotalWeeks) || 1;
+    const prevTitle = data?.journeyTitle || 'Your Completed Goal';
+    const daysSince = typeof getDaysSinceRaceCompleted === 'function'
+        ? getDaysSinceRaceCompleted(data, typeof activePhaseWorkouts !== 'undefined' ? activePhaseWorkouts : [], typeof cachedHistoryWorkouts !== 'undefined' ? cachedHistoryWorkouts : [])
+        : null;
+    const timingNote = (daysSince !== null && daysSince >= 14)
+        ? `Your race was ~${Math.round(daysSince / 7)} weeks ago — finish this ease-back week or jump straight into your next Goal whenever you're ready.`
+        : `Enjoy your guilt-free Victory Lap after ${prevTitle} — or jump straight into your next Goal anytime.`;
+
+    spotlightContainer.innerHTML = `
+        <div id="victory-lap-home-card" class="bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/35 rounded-2xl p-4 md:p-5 shadow-lg relative overflow-hidden space-y-4">
+            <div class="absolute -top-10 -right-10 w-40 h-40 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
+                <div class="space-y-1">
+                    <span class="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                        <i class="fa-solid fa-leaf"></i> Victory Lap • Week ${curWk} of ${totWk}
+                    </span>
+                    <h3 class="text-lg md:text-xl font-black text-white tracking-tight">Ready for What&rsquo;s Next?</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">${timingNote}</p>
+                </div>
+                <button type="button" id="btn-victory-lap-start-next-goal" onclick="restartJourney()"
+                    class="shrink-0 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg shadow-indigo-950/40 transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                    <span>🎯</span> Start Next Goal
+                </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 relative z-10 text-xs">
+                <button type="button" onclick="enterOpenFlow()"
+                    class="px-3.5 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 font-extrabold text-[11px] cursor-pointer transition-all flex items-center gap-1.5">
+                    <i class="fa-solid fa-infinity"></i> Switch to Open Flow
+                </button>
+                <button type="button" onclick="openJourneyGraduationModal({ previewOnly: true })"
+                    class="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer transition-all flex items-center gap-1.5">
+                    <i class="fa-solid fa-award text-amber-400"></i> View Goal Summary
+                </button>
+            </div>
+        </div>
+    `;
+}
+window.renderVictoryLapHomeCard = renderVictoryLapHomeCard;
 
 function showPhaseTransitionModal(oldPhaseIndex, newPhaseIndex) {
     const modal = document.getElementById('phase-transition-modal');

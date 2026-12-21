@@ -595,11 +595,32 @@ async function submitSingleWorkoutModification() {
             submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Coach is generating replacement...`;
 
             try {
+                let enrichedProfile = userProfileData || {};
+                let recentHistory = [];
+                if (typeof buildEliteCoachPayload === 'function' && db && userId) {
+                    try {
+                        const elite = await buildEliteCoachPayload(db.collection("users").doc(userId), activePhaseWorkouts || [], userProfileData || {});
+                        if (elite?.cleanProfile) enrichedProfile = elite.cleanProfile;
+                        if (Array.isArray(elite?.cleanHistory)) recentHistory = elite.cleanHistory;
+                    } catch (e) {
+                        console.warn("modifySingleWorkout elite context fallback:", e);
+                    }
+                }
+
                 const modifySingleWorkout = firebase.functions().httpsCallable('modifySingleWorkout');
                 const result = await modifySingleWorkout({
-                    profile: userProfileData,
+                    profile: enrichedProfile,
                     currentWorkout: currentWorkout,
-                    userNotes: notesVal
+                    userNotes: notesVal,
+                    surroundingWorkouts: (activePhaseWorkouts || []).map(w => ({
+                        id: w.id,
+                        sequenceOrder: w.sequenceOrder,
+                        workoutTitle: w.workoutTitle,
+                        type: w.type,
+                        targetRPE: w.targetRPE || 2,
+                        completed: Boolean(w.completed)
+                    })),
+                    recentHistory: recentHistory
                 });
 
                 if (result.data && result.data.workout) {
@@ -627,4 +648,285 @@ async function submitSingleWorkoutModification() {
                 submitBtn.innerHTML = origBtnHtml;
             }
         }
+
+// =========================================================================
+// PHASE 2: ATHLETE-LEVEL ONGOING SECONDARY GOAL (INTERMEDIATE / ADVANCED)
+// =========================================================================
+const SECONDARY_GOAL_PRESET_LABELS = {
+    vertical_jump: 'Increase Vertical Jump / Explosive Power',
+    upper_strength: 'Build Upper-Body Strength',
+    mobility_durability: 'Mobility & Injury Resilience',
+    body_recomp: 'Lean Body Composition & Power',
+    custom: ''
+};
+
+function isSecondaryGoalEligible(profile) {
+    const lvl = (profile?.fitnessLevel || '').toLowerCase();
+    return lvl === 'intermediate' || lvl === 'advanced';
+}
+window.isSecondaryGoalEligible = isSecondaryGoalEligible;
+
+function togglePlanSecondaryGoalUI(checked) {
+    const fields = document.getElementById('plan-sec-goal-fields');
+    if (fields) fields.classList.toggle('hidden', !checked);
+}
+window.togglePlanSecondaryGoalUI = togglePlanSecondaryGoalUI;
+
+function toggleModalSecondaryGoalUI(checked) {
+    const fields = document.getElementById('modal-sec-goal-fields');
+    if (fields) fields.classList.toggle('hidden', !checked);
+}
+window.toggleModalSecondaryGoalUI = toggleModalSecondaryGoalUI;
+
+function handleSecondaryGoalPresetChange(prefix) {
+    const presetEl = document.getElementById(`${prefix}-sec-goal-preset`);
+    const labelEl = document.getElementById(`${prefix}-sec-goal-label`);
+    if (!presetEl || !labelEl) return;
+    const preset = presetEl.value;
+    const current = labelEl.value.trim();
+    const isDefaultOrEmpty = !current || Object.values(SECONDARY_GOAL_PRESET_LABELS).includes(current);
+    if (isDefaultOrEmpty && SECONDARY_GOAL_PRESET_LABELS[preset]) {
+        labelEl.value = SECONDARY_GOAL_PRESET_LABELS[preset];
+    }
+}
+window.handleSecondaryGoalPresetChange = handleSecondaryGoalPresetChange;
+
+function renderSecondaryGoalCard(profile) {
+    const card = document.getElementById('journey-secondary-goal-card');
+    if (!card) return;
+    if (!isSecondaryGoalEligible(profile)) {
+        card.classList.add('hidden');
+        return;
+    }
+    card.classList.remove('hidden');
+
+    const sg = profile?.secondaryGoal || {};
+    const toggle = document.getElementById('plan-sec-goal-toggle');
+    const preset = document.getElementById('plan-sec-goal-preset');
+    const label = document.getElementById('plan-sec-goal-label');
+    const notes = document.getElementById('plan-sec-goal-notes');
+
+    const enabled = Boolean(sg.enabled);
+    if (toggle) toggle.checked = enabled;
+    togglePlanSecondaryGoalUI(enabled);
+    if (preset && document.activeElement !== preset) preset.value = sg.preset || 'vertical_jump';
+    if (label && document.activeElement !== label) {
+        label.value = sg.label || SECONDARY_GOAL_PRESET_LABELS[sg.preset || 'vertical_jump'] || '';
+    }
+    if (notes && document.activeElement !== notes) notes.value = sg.notes || '';
+}
+window.renderSecondaryGoalCard = renderSecondaryGoalCard;
+
+async function saveSecondaryGoalFromPlan() {
+    if (!db || !userId) return;
+    const enabled = Boolean(document.getElementById('plan-sec-goal-toggle')?.checked);
+    const preset = document.getElementById('plan-sec-goal-preset')?.value || 'vertical_jump';
+    const rawLabel = (document.getElementById('plan-sec-goal-label')?.value || '').trim();
+    const label = rawLabel || SECONDARY_GOAL_PRESET_LABELS[preset] || 'Custom Focus';
+    const notes = (document.getElementById('plan-sec-goal-notes')?.value || '').trim();
+
+    const secondaryGoal = { enabled, preset, label, notes };
+    if (userProfileData) userProfileData.secondaryGoal = secondaryGoal;
+
+    try {
+        await db.collection('users').doc(userId).update({ secondaryGoal });
+        const status = document.getElementById('plan-sec-goal-save-status');
+        if (status) {
+            status.classList.remove('hidden');
+            setTimeout(() => status.classList.add('hidden'), 1800);
+        }
+    } catch (err) {
+        console.error('Failed to save secondary goal:', err);
+    }
+}
+window.saveSecondaryGoalFromPlan = saveSecondaryGoalFromPlan;
+
+// =========================================================================
+// PHASE 2: RECURRING WEEKLY ANCHORS (SCHEDULED ACTIVITIES)
+// =========================================================================
+function renderRecurringAnchorsCard(profile) {
+    const listEl = document.getElementById('recurring-anchors-list');
+    const addBtn = document.getElementById('btn-add-recurring-anchor');
+    if (!listEl) return;
+
+    const anchors = Array.isArray(profile?.recurringAnchors) ? profile.recurringAnchors : [];
+    if (addBtn) {
+        addBtn.disabled = anchors.length >= 4;
+        addBtn.classList.toggle('opacity-40', anchors.length >= 4);
+        addBtn.classList.toggle('cursor-not-allowed', anchors.length >= 4);
+        addBtn.title = anchors.length >= 4 ? 'Maximum of 4 recurring scheduled activities' : 'Add a standing weekly activity';
+    }
+
+    if (anchors.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-500 italic">No standing weekly activities yet. Add major recurring sports or run clubs so Coach builds safely around them.</p>`;
+        return;
+    }
+
+    const zoneColors = {
+        1: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
+        2: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+        3: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+        4: 'text-orange-400 bg-orange-500/10 border-orange-500/30',
+        5: 'text-rose-400 bg-rose-500/10 border-rose-500/30'
+    };
+
+    listEl.innerHTML = anchors.map(anc => {
+        const isActive = anc.active !== false;
+        const z = Number(anc.expectedEffortZone) || 3;
+        const zCls = zoneColors[z] || zoneColors[3];
+        const safeTitle = (anc.title || 'Scheduled Activity').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const distPart = anc.defaultDistance ? ` • ${anc.defaultDistance} mi` : '';
+        return `
+            <div class="p-3 rounded-xl border ${isActive ? 'bg-slate-900/90 border-slate-800' : 'bg-slate-950/60 border-slate-800/50 opacity-60'} flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="px-2 py-1 rounded-lg bg-teal-500/15 border border-teal-500/30 text-teal-300 text-[10px] font-black uppercase shrink-0">${anc.weekday || 'Wed'}</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-extrabold text-white truncate">${safeTitle}</span>
+                            <span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${zCls}">Z-${z}</span>
+                            ${!isActive ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">Paused</span>` : ''}
+                        </div>
+                        <p class="text-[10px] text-slate-400 truncate mt-0.5">${anc.estimatedDurationMins || 60} mins${distPart} • ${(anc.type || 'sport')}${anc.notes ? ' — ' + anc.notes.replace(/</g, '&lt;') : ''}</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <label class="relative inline-flex items-center cursor-pointer" title="${isActive ? 'Pause for off-season' : 'Resume for active season'}">
+                        <input type="checkbox" ${isActive ? 'checked' : ''} onchange="toggleRecurringAnchorActive('${anc.id}', this.checked)" class="sr-only peer">
+                        <div class="w-8 h-4 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-teal-500"></div>
+                    </label>
+                    <button type="button" onclick="openAnchorEditorModal('${anc.id}')" class="text-slate-400 hover:text-indigo-300 text-xs cursor-pointer p-1" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                    <button type="button" onclick="deleteRecurringAnchor('${anc.id}')" class="text-slate-500 hover:text-rose-400 text-xs cursor-pointer p-1" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+window.renderRecurringAnchorsCard = renderRecurringAnchorsCard;
+
+function openAnchorEditorModal(anchorId = null) {
+    const anchors = Array.isArray(userProfileData?.recurringAnchors) ? userProfileData.recurringAnchors : [];
+    const existing = anchorId ? anchors.find(a => a.id === anchorId) : null;
+    if (!existing && anchors.length >= 4) {
+        alert('You can save up to 4 recurring weekly scheduled activities.');
+        return;
+    }
+
+    const titleEl = document.getElementById('anchor-editor-title');
+    if (titleEl) titleEl.innerText = existing ? 'Edit Scheduled Activity' : 'Add Scheduled Activity';
+    document.getElementById('anchor-edit-id').value = existing ? existing.id : '';
+    document.getElementById('anchor-weekday').value = existing ? (existing.weekday || 'Wed') : 'Wed';
+    document.getElementById('anchor-title').value = existing ? (existing.title || '') : '';
+    document.getElementById('anchor-type').value = existing ? (existing.type || 'sport') : 'sport';
+    document.getElementById('anchor-duration').value = existing ? (existing.estimatedDurationMins || 60) : 60;
+    document.getElementById('anchor-zone').value = existing ? String(existing.expectedEffortZone || 3) : '3';
+    document.getElementById('anchor-impact').value = existing ? (existing.impactProfile || 'lower_high') : 'lower_high';
+    document.getElementById('anchor-distance').value = (existing && existing.defaultDistance) ? existing.defaultDistance : '';
+    document.getElementById('anchor-notes').value = existing ? (existing.notes || '') : '';
+
+    const modal = document.getElementById('anchor-editor-modal');
+    if (modal) modal.classList.remove('hidden');
+}
+window.openAnchorEditorModal = openAnchorEditorModal;
+
+function closeAnchorEditorModal() {
+    const modal = document.getElementById('anchor-editor-modal');
+    if (modal) modal.classList.add('hidden');
+}
+window.closeAnchorEditorModal = closeAnchorEditorModal;
+
+async function saveRecurringAnchor() {
+    const editId = document.getElementById('anchor-edit-id')?.value || '';
+    const weekday = document.getElementById('anchor-weekday')?.value || 'Wed';
+    const title = (document.getElementById('anchor-title')?.value || '').trim();
+    const type = document.getElementById('anchor-type')?.value || 'sport';
+    const estimatedDurationMins = Math.max(10, parseInt(document.getElementById('anchor-duration')?.value, 10) || 60);
+    const expectedEffortZone = Math.min(5, Math.max(1, parseInt(document.getElementById('anchor-zone')?.value, 10) || 3));
+    const impactProfile = document.getElementById('anchor-impact')?.value || 'lower_moderate';
+    const distRaw = parseFloat(document.getElementById('anchor-distance')?.value);
+    const defaultDistance = (!isNaN(distRaw) && distRaw > 0) ? distRaw : null;
+    const notes = (document.getElementById('anchor-notes')?.value || '').trim();
+
+    if (!title) {
+        alert('Please give your scheduled activity a title (e.g., Wednesday Volleyball).');
+        return;
+    }
+
+    const anchors = Array.isArray(userProfileData?.recurringAnchors) ? [...userProfileData.recurringAnchors] : [];
+    const existingIdx = editId ? anchors.findIndex(a => a.id === editId) : -1;
+
+    const entry = {
+        id: existingIdx !== -1 ? editId : ('anc_' + Date.now().toString(36)),
+        weekday,
+        title,
+        type,
+        estimatedDurationMins,
+        expectedEffortZone,
+        defaultDistance,
+        impactProfile,
+        notes,
+        active: existingIdx !== -1 ? (anchors[existingIdx].active !== false) : true
+    };
+
+    if (existingIdx !== -1) anchors[existingIdx] = entry;
+    else anchors.push(entry);
+
+    if (userProfileData) userProfileData.recurringAnchors = anchors;
+    renderRecurringAnchorsCard(userProfileData);
+    closeAnchorEditorModal();
+
+    if (db && userId) {
+        try {
+            await db.collection('users').doc(userId).update({ recurringAnchors: anchors });
+        } catch (err) {
+            console.error('Failed to save recurring anchor:', err);
+            alert('Could not save scheduled activity.');
+        }
+    }
+}
+window.saveRecurringAnchor = saveRecurringAnchor;
+
+async function toggleRecurringAnchorActive(anchorId, active) {
+    const anchors = Array.isArray(userProfileData?.recurringAnchors) ? [...userProfileData.recurringAnchors] : [];
+    const target = anchors.find(a => a.id === anchorId);
+    if (!target) return;
+    target.active = Boolean(active);
+    if (userProfileData) userProfileData.recurringAnchors = anchors;
+    renderRecurringAnchorsCard(userProfileData);
+
+    if (db && userId) {
+        try {
+            await db.collection('users').doc(userId).update({ recurringAnchors: anchors });
+        } catch (err) {
+            console.error('Failed to toggle anchor active state:', err);
+        }
+    }
+}
+window.toggleRecurringAnchorActive = toggleRecurringAnchorActive;
+
+async function deleteRecurringAnchor(anchorId) {
+    if (!confirm('Remove this standing weekly activity?')) return;
+    const anchors = (Array.isArray(userProfileData?.recurringAnchors) ? userProfileData.recurringAnchors : []).filter(a => a.id !== anchorId);
+    if (userProfileData) userProfileData.recurringAnchors = anchors;
+    renderRecurringAnchorsCard(userProfileData);
+
+    if (db && userId) {
+        try {
+            await db.collection('users').doc(userId).update({ recurringAnchors: anchors });
+        } catch (err) {
+            console.error('Failed to delete recurring anchor:', err);
+        }
+    }
+}
+window.deleteRecurringAnchor = deleteRecurringAnchor;
+
+function handleSkippedAnchorWorkout(workoutId) {
+    const w = Array.isArray(activePhaseWorkouts) ? activePhaseWorkouts.find(x => x.id === workoutId) : null;
+    if (!w) return;
+    openSwapModifyModal(workoutId);
+    const notesEl = document.getElementById('swap-ai-notes');
+    if (notesEl) {
+        notesEl.value = `I skipped my scheduled ${w.workoutTitle} this week. Please replace it with a balanced workout matching the rest of my Flow (or a light recovery session if my legs need it).`;
+    }
+}
+window.handleSkippedAnchorWorkout = handleSkippedAnchorWorkout;
 

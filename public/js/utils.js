@@ -1,4 +1,38 @@
 // -----------------------------------------------------------------------------
+// APP VERSION & ENVIRONMENT STAMP (Single Source of Truth)
+// Bump YOURFLOW_APP_VERSION / YOURFLOW_BUILD_TAG on each release
+// -----------------------------------------------------------------------------
+window.YOURFLOW_APP_VERSION = 'v3.4.1';
+window.YOURFLOW_BUILD_TAG = '2026.12.21';
+
+function hydrateAppVersionLabels() {
+    const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const isEmulator = isLocalHost && new URLSearchParams(window.location.search).get('emulator') === 'true';
+    const envLabel = isEmulator ? 'Emulator' : (isLocalHost ? 'Local' : 'Live');
+    const fullText = `${window.YOURFLOW_APP_VERSION} • ${window.YOURFLOW_BUILD_TAG}`;
+
+    document.querySelectorAll('.app-version-label').forEach(el => {
+        el.innerText = fullText;
+    });
+    document.querySelectorAll('.app-env-badge').forEach(el => {
+        el.innerText = envLabel;
+        el.className = isEmulator
+            ? 'app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30'
+            : (isLocalHost
+                ? 'app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+                : 'app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30');
+    });
+}
+window.hydrateAppVersionLabels = hydrateAppVersionLabels;
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', hydrateAppVersionLabels);
+    } else {
+        hydrateAppVersionLabels();
+    }
+}
+
+// -----------------------------------------------------------------------------
 // TIMEZONE-SAFE LOCAL DATE PARSING
 // Avoids the JS new Date("YYYY-MM-DD") UTC midnight off-by-one bug
 // -----------------------------------------------------------------------------

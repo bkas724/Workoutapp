@@ -20,7 +20,7 @@
     <meta name="theme-color" content="#020617">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/utils.js?v=20261214"></script>
+    <script src="js/utils.js?v=20261221"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght::300;400;500;600;700;800&display=swap"
@@ -230,6 +230,10 @@
                                 class="w-full px-4 py-2.5 text-left text-xs font-bold text-rose-300 hover:bg-rose-500/15 flex items-center gap-2.5 transition-colors cursor-pointer">
                                 <i class="fa-solid fa-right-from-bracket text-rose-400 w-4 text-center"></i> Sign Out
                             </button>
+                            <div class="mt-1 pt-2 pb-1.5 px-4 border-t border-slate-800/80 flex items-center justify-between gap-2 select-all">
+                                <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.4.1 • 2026.12.21</span>
+                                <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -238,10 +242,16 @@
             <!-- Header Content -->
             <div class="relative z-10">
                 <div id="header-text-toggle" class="space-y-2 w-full">
-                    <h1 id="plan-title"
-                        class="text-3xl md:text-4xl lg:text-5xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
-                        MyFlow
-                    </h1>
+                    <div class="flex items-center justify-between gap-3 flex-wrap">
+                        <h1 id="plan-title"
+                            class="text-3xl md:text-4xl lg:text-5xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
+                            MyFlow
+                        </h1>
+                        <button type="button" id="home-start-new-goal-btn" onclick="restartJourney()"
+                            class="hidden items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-[11px] md:text-xs shadow-md shadow-indigo-950/50 border border-indigo-400/30 transition-all cursor-pointer shrink-0 active:scale-95">
+                            <i class="fa-solid fa-bullseye text-[10px]"></i> Start New Goal
+                        </button>
+                    </div>
                     <div class="flex items-center justify-between gap-3 w-full">
                         <p id="plan-desc"
                             class="text-slate-400 text-sm md:text-base leading-relaxed flex-1 min-w-0">
@@ -484,8 +494,8 @@
                         <i class="fa-solid fa-route text-xl"></i>
                     </div>
                     <div>
-                        <h2 class="font-extrabold text-xl text-slate-100 font-bold tracking-tight">My Journey</h2>
-                        <p class="text-xs text-slate-400">Stage progression and training focus</p>
+                        <h2 id="journey-section-title" class="font-extrabold text-xl text-slate-100 font-bold tracking-tight">My Goal</h2>
+                        <p id="journey-section-subtitle" class="text-xs text-slate-400">Stage progression and training focus</p>
                     </div>
                 </div>
 
@@ -502,7 +512,7 @@
             </div>
 
             <!-- Proportional Phase Progression Pills Track (Spans Full Width) -->
-            <div class="mb-5 p-2 md:p-3 bg-slate-950/80 border border-slate-800/80 rounded-2xl shadow-inner w-full">
+            <div id="journey-pills-track-wrap" class="mb-5 p-2 md:p-3 bg-slate-950/80 border border-slate-800/80 rounded-2xl shadow-inner w-full">
                 <div class="flex items-center gap-1.5 w-full text-xs" id="journey-pills-track">
                     <!-- Dynamic proportional flex pills injected via JS -->
                 </div>
@@ -526,15 +536,82 @@
                     <textarea id="journey-why-desc-input" rows="2" placeholder="Your enduring motivation across every goal — edit anytime on the fly..."
                         class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-slate-200 leading-relaxed focus:outline-none transition-colors resize-none"></textarea>
                 </div>
-                <div>
+                <div id="journey-goal-title-wrap">
                     <label for="journey-why-title-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Title</label>
                     <input id="journey-why-title-input" type="text" placeholder="e.g., Lucky Charm 5K"
                         class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none transition-colors">
                 </div>
             </div>
 
-            <!-- Journey Quick Actions: Race Week Hub & Past Journeys Trophy Case -->
+            <!-- Athlete-Level Ongoing Secondary Goal (Intermediate & Advanced Only) -->
+            <div id="journey-secondary-goal-card" class="hidden mb-5 p-4 bg-slate-950/70 border border-violet-500/25 rounded-2xl space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <span class="text-[10px] font-black uppercase tracking-widest text-violet-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrow-up-right-dots"></i> Ongoing Secondary Goal
+                        </span>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Persists from goal to goal — Coach balances this across each Flow &amp; auto-tapers before Race Day.</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span id="plan-sec-goal-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
+                        <label class="relative inline-flex items-center cursor-pointer" title="Enable / Pause Ongoing Secondary Goal">
+                            <input type="checkbox" id="plan-sec-goal-toggle" class="sr-only peer" onchange="togglePlanSecondaryGoalUI(this.checked); saveSecondaryGoalFromPlan();">
+                            <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
+                        </label>
+                    </div>
+                </div>
+                <div id="plan-sec-goal-fields" class="hidden space-y-2.5 pt-2 border-t border-slate-800/80">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label for="plan-sec-goal-preset" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Focus Preset</label>
+                            <select id="plan-sec-goal-preset" onchange="handleSecondaryGoalPresetChange('plan'); saveSecondaryGoalFromPlan();"
+                                class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-violet-500 cursor-pointer">
+                                <option value="vertical_jump">Vertical Jump / Explosive Power</option>
+                                <option value="upper_strength">Upper-Body Strength</option>
+                                <option value="mobility_durability">Mobility &amp; Injury Resilience</option>
+                                <option value="body_recomp">Lean Body Composition</option>
+                                <option value="custom">Custom Focus</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="plan-sec-goal-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Label</label>
+                            <input id="plan-sec-goal-label" type="text" placeholder="e.g., Increase Vertical Jump for Volleyball" onblur="saveSecondaryGoalFromPlan()"
+                                class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="plan-sec-goal-notes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Coach Guidance Notes (Optional)</label>
+                        <input id="plan-sec-goal-notes" type="text" placeholder="e.g., Explosive takeoff &amp; landing mechanics, protect knees" onblur="saveSecondaryGoalFromPlan()"
+                            class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scheduled Activities (Recurring Weekly Anchors) -->
+            <div id="recurring-anchors-card" class="mb-5 p-4 bg-slate-950/70 border border-slate-800/90 rounded-2xl space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <span class="text-[10px] font-black uppercase tracking-widest text-teal-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-calendar-week"></i> Scheduled Activities
+                        </span>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Standing weekly commitments (e.g., Run Club, Volleyball). Toggle off in off-season or uncheck before generating any Flow.</p>
+                    </div>
+                    <button type="button" id="btn-add-recurring-anchor" onclick="openAnchorEditorModal()"
+                        class="shrink-0 px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-300 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer transition-all">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Add
+                    </button>
+                </div>
+                <div id="recurring-anchors-list" class="space-y-2">
+                    <p class="text-xs text-slate-500 italic">No standing weekly activities yet. Add major recurring sports or run clubs so Coach builds safely around them.</p>
+                </div>
+            </div>
+
+            <!-- Journey Quick Actions: Start New Goal, Race Week Hub & Past Goals Trophy Case -->
             <div class="flex flex-wrap items-center gap-2.5 mb-4">
+                <button id="journey-start-new-goal-btn" onclick="restartJourney()"
+                    class="px-4 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-200 hover:text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
+                    <i class="fa-solid fa-bullseye text-indigo-400"></i> Start a New Goal
+                </button>
                 <button id="journey-open-rw-btn" onclick="switchTab('race-week')"
                     class="hidden px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
                     <i class="fa-solid fa-flag-checkered"></i> Open Race Week Hub
@@ -1659,37 +1736,38 @@
 
                             <!-- GOAL TYPE SELECTOR (Self-explanatory cards) -->
                             <div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="primary-goal-selector">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="primary-goal-selector">
                                     <div onclick="selectGoal('health')" id="goal-health"
                                         class="cursor-pointer border border-slate-700 bg-slate-900 hover:bg-slate-800 p-3 rounded-xl transition-all">
                                         <div class="font-bold text-emerald-400 text-sm">Health / General Fitness</div>
-                                        <div class="text-[10px] text-slate-400 mt-1 leading-tight">I want to build
-                                            healthy
-                                            habits, stay active, and feel good.</div>
+                                        <div class="text-[10px] text-slate-400 mt-1 leading-tight">Build healthy habits, lose weight, or prep for an upcoming milestone date.</div>
                                     </div>
                                     <div onclick="selectGoal('race')" id="goal-race"
                                         class="cursor-pointer border border-slate-700 bg-slate-900 hover:bg-slate-800 p-3 rounded-xl transition-all">
                                         <div class="font-bold text-amber-400 text-sm">Distance / Race Goal</div>
-                                        <div class="text-[10px] text-slate-400 mt-1 leading-tight">Training for a
-                                            specific
-                                            event, distance, or time.</div>
+                                        <div class="text-[10px] text-slate-400 mt-1 leading-tight">Training for a specific race distance, pace, or finish time.</div>
+                                    </div>
+                                    <div onclick="selectGoal('open_flow')" id="goal-open_flow"
+                                        class="cursor-pointer border border-slate-700 bg-slate-900 hover:bg-slate-800 p-3 rounded-xl transition-all">
+                                        <div class="font-bold text-teal-400 text-sm">Open Flow (No Deadline)</div>
+                                        <div class="text-[10px] text-slate-400 mt-1 leading-tight">Rolling weekly Flows tailored to my Why, ability &amp; schedule — no phases or deadline.</div>
                                     </div>
                                 </div>
                                 <input type="hidden" id="intake-primary-goal" value="">
                             </div>
 
-                            <div class="space-y-1">
+                            <div id="intake-title-wrap" class="space-y-1">
                                 <label for="intake-title" class="block font-bold text-slate-400 uppercase tracking-wider">Goal
                                     Title</label>
-                                <input type="text" id="intake-title" placeholder="e.g. Lucky Charm 5K"
+                                <input type="text" id="intake-title" placeholder="e.g. Lucky Charm 5K or Wedding Ready"
                                     class="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-indigo-500/80">
                             </div>
 
-                            <div class="space-y-1">
+                            <div id="intake-goal-desc-wrap" class="space-y-1">
                                 <label for="intake-goal-desc" class="block font-bold text-slate-400 uppercase tracking-wider">Goal
                                     Description</label>
                                 <textarea id="intake-goal-desc"
-                                    placeholder="e.g. Hilly spring course — aiming for strong negative splits and enjoying race day."
+                                    placeholder="e.g. Hilly spring course — aiming for strong negative splits, or lose 15 lbs feeling strong by our wedding."
                                     class="w-full h-16 bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-indigo-500/80 resize-none"></textarea>
                             </div>
                         </div> <!-- END STEP 1 -->
@@ -1971,6 +2049,58 @@
                         <!-- STEP 3 CONTAINER -->
                         <div id="onboarding-step-3" class="hidden space-y-4">
                             <!-- DYNAMIC FORMS -->
+                            <!-- DYNAMIC FORM: HEALTH / MILESTONE GOAL (Optional Target Date + 4-Tier AI Target Weight Calculator) -->
+                            <div id="dynamic-form-health"
+                                class="hidden space-y-4 bg-emerald-950/15 border border-emerald-500/25 p-4 rounded-xl">
+                                <div class="border-b border-emerald-500/20 pb-2">
+                                    <h3 class="text-emerald-400 font-bold text-sm">Milestone Date &amp; Weight Target (Optional)</h3>
+                                    <p class="text-[11px] text-slate-400 mt-0.5">Working toward a wedding, vacation, or season start? Add a target date and Coach will align your Phases and safe weight tiers to it.</p>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div class="space-y-1">
+                                        <label for="intake-health-target-date" class="block font-bold text-slate-400 uppercase tracking-wider">Target Milestone Date <span class="text-slate-500 font-normal normal-case">(Optional)</span></label>
+                                        <input type="date" id="intake-health-target-date" oninput="updateHealthWeightCalculatorVisibility()"
+                                            class="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-emerald-500/80 cursor-pointer">
+                                    </div>
+
+                                    <div id="health-target-weight-step3-wrap" class="space-y-1">
+                                        <label for="intake-health-target-weight" class="block font-bold text-slate-400 uppercase tracking-wider">Target Weight (Lbs) <span class="text-slate-500 font-normal normal-case">(Optional)</span></label>
+                                        <div class="flex gap-2">
+                                            <input type="number" step="0.5" min="70" max="400" id="intake-health-target-weight" placeholder="e.g. 165"
+                                                oninput="syncHealthTargetWeightInput(this.value)"
+                                                class="w-full bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-bold focus:outline-none focus:border-emerald-500/80">
+                                            <button type="button" id="btn-propose-weight-goals" onclick="proposeHealthWeightGoals()"
+                                                class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl whitespace-nowrap transition-colors flex items-center justify-center gap-1.5 text-[11px] font-bold cursor-pointer shrink-0"
+                                                title="AI 4-Tier Target Weight Proposal">
+                                                <i id="weight-goal-spinner" class="fa-solid fa-hexagon-nodes-bolt"></i>
+                                                <span class="hidden sm:inline">Propose</span>
+                                            </button>
+                                        </div>
+                                        <p class="text-[10px] text-slate-500">Uses BMI safety floor &amp; healthy weekly pace caps.</p>
+                                    </div>
+                                </div>
+
+                                <div id="health-weight-proposals" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1"></div>
+                            </div>
+
+                            <!-- DYNAMIC FORM: OPEN FLOW SUMMARY -->
+                            <div id="dynamic-form-open-flow"
+                                class="hidden space-y-3 bg-teal-950/15 border border-teal-500/25 p-4 rounded-xl">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/30 text-teal-400 flex items-center justify-center text-base shrink-0">
+                                        <i class="fa-solid fa-infinity"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-teal-300 font-black text-sm">Open Flow — No Phases, No Deadline</h3>
+                                        <p class="text-[11px] text-slate-400">Coach will generate a rolling 7-day Flow right away using your Athlete Why, fitness level, days/time available, and equipment.</p>
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+                                    You can add a Secondary Goal or Recurring Weekly Activities anytime on your Plan tab, and jump into a Race or Milestone Goal whenever you're ready.
+                                </p>
+                            </div>
+
                             <div id="dynamic-form-race"
                                 class="hidden space-y-4 bg-amber-950/10 border border-amber-500/20 p-4 pb-48 rounded-xl">
                                 <h3 class="text-amber-500 font-bold text-sm border-b border-amber-500/20 pb-2">Race /
@@ -2150,9 +2280,14 @@
 
     <!-- Phase Transition Checkout Gateway Modal -->
     <div id="checkout-gateway-modal"
-        class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 hidden">
+        class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 hidden"
+        onclick="if(event.target === this) document.getElementById('checkout-gateway-modal').classList.add('hidden')">
         <div
-            class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl text-center space-y-6 relative overflow-hidden">
+            class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl text-center space-y-5 relative overflow-hidden">
+            <button type="button" onclick="document.getElementById('checkout-gateway-modal').classList.add('hidden')"
+                class="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors cursor-pointer z-10" title="Close">
+                <i class="fa-solid fa-times text-lg"></i>
+            </button>
             <div
                 class="absolute top-0 right-0 -mt-8 -mr-8 w-24 h-24 bg-emerald-500/10 rounded-full blur-xl pointer-events-none">
             </div>
@@ -2161,11 +2296,31 @@
                 <i class="fa-solid fa-trophy text-2xl"></i>
             </div>
             <div class="space-y-2">
-                <h2 class="text-2xl font-black text-white">Flow Complete!</h2>
-                <p class="text-sm text-slate-400 leading-relaxed">
+                <h2 id="gateway-modal-title" class="text-2xl font-black text-white">Flow Complete!</h2>
+                <p id="gateway-modal-subtitle" class="text-sm text-slate-400 leading-relaxed">
                     You've completed every activity in this Flow. Let's set up your next Flow.
                 </p>
             </div>
+
+            <!-- Open Flow 1-Tap Weekly Steering Chips (shown only in Open Flow mode) -->
+            <div id="gateway-open-flow-focus-wrap" class="hidden space-y-2 text-left text-xs border-t border-slate-800 pt-4">
+                <label class="block font-bold text-teal-400 uppercase tracking-wider">This Flow's Focus (Optional)</label>
+                <input type="hidden" id="gateway-open-flow-focus" value="balanced">
+                <div id="gateway-open-flow-chips" class="grid grid-cols-2 gap-2">
+                    <button type="button" data-focus="balanced" onclick="selectOpenFlowFocus('balanced')" class="of-focus-chip p-2.5 rounded-xl border border-teal-500/60 bg-teal-500/15 text-teal-200 font-bold text-left cursor-pointer transition-all">⚖️ Balanced Maintenance</button>
+                    <button type="button" data-focus="secondary_goal" onclick="selectOpenFlowFocus('secondary_goal')" class="of-focus-chip p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 font-bold text-left cursor-pointer transition-all">⚡ Spotlight Secondary Goal</button>
+                    <button type="button" data-focus="running_base" onclick="selectOpenFlowFocus('running_base')" class="of-focus-chip p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 font-bold text-left cursor-pointer transition-all">🏃 Keep Running Base</button>
+                    <button type="button" data-focus="light_easy" onclick="selectOpenFlowFocus('light_easy')" class="of-focus-chip p-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-300 font-bold text-left cursor-pointer transition-all">🌿 Light &amp; Easy Week</button>
+                </div>
+            </div>
+
+            <!-- Pre-Generation Scheduled Activities Skip Checkboxes -->
+            <div id="gateway-anchors-preview-wrap" class="hidden space-y-2 text-left text-xs border-t border-slate-800 pt-4">
+                <label class="block font-bold text-teal-400 uppercase tracking-wider">Scheduled Activities This Flow</label>
+                <p class="text-[10px] text-slate-400">Uncheck any activity you're skipping just for this Flow.</p>
+                <div id="gateway-anchors-preview" class="space-y-1.5"></div>
+            </div>
+
             <div class="space-y-2 text-left text-xs border-t border-slate-800 pt-4 mt-4">
                 <label class="block font-bold text-slate-400 uppercase tracking-wider">Log your current weight</label>
                 <div class="flex items-center gap-3">
@@ -2207,9 +2362,130 @@
                     class="w-full h-16 bg-slate-950 border border-slate-800 p-2.5 rounded-xl text-white font-semibold focus:outline-none focus:border-rose-500 resize-none"></textarea>
             </div>
             <button id="gateway-submit-btn" onclick="proceedToNextPhase()"
-                class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white py-3 rounded-xl font-bold transition-all shadow-lg text-xs flex items-center justify-center gap-2">
+                class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white py-3 rounded-xl font-bold transition-all shadow-lg text-xs flex items-center justify-center gap-2 cursor-pointer">
                 Generate Next Flow
             </button>
+        </div>
+    </div>
+
+    <!-- Regenerate Flow Confirm Modal (with Pre-Generation Scheduled Activities Skip Checkboxes) -->
+    <div id="regenerate-confirm-modal"
+        class="fixed inset-0 z-[99998] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        onclick="if(event.target === this) closeRegenerateConfirmModal()">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4 relative">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-rotate-right text-indigo-400"></i> Regenerate This Flow
+                </h3>
+                <button type="button" onclick="closeRegenerateConfirmModal()" class="text-slate-500 hover:text-white cursor-pointer">
+                    <i class="fa-solid fa-times text-lg"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+                This replaces your current uncompleted activities with a freshly generated Flow (<span id="regen-modal-remaining" class="text-indigo-300 font-bold">3</span> regenerations left this week).
+            </p>
+            <div id="regen-anchors-preview-wrap" class="hidden space-y-2 border-t border-slate-800 pt-3">
+                <label class="block text-[10px] font-bold text-teal-400 uppercase tracking-wider">Scheduled Activities This Flow</label>
+                <p class="text-[10px] text-slate-400">Uncheck any standing activity you want to skip just for this week.</p>
+                <div id="regen-anchors-preview" class="space-y-1.5"></div>
+            </div>
+            <div class="flex items-center gap-2 pt-2">
+                <button type="button" onclick="closeRegenerateConfirmModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">Cancel</button>
+                <button type="button" id="btn-confirm-regenerate-flow" onclick="executeAIBlockRegeneration()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-hexagon-nodes-bolt"></i> Regenerate Flow
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recurring Weekly Anchor Editor Modal -->
+    <div id="anchor-editor-modal"
+        class="fixed inset-0 z-[99999] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        onclick="if(event.target === this) closeAnchorEditorModal()">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 id="anchor-editor-title" class="text-base font-black text-white">Add Scheduled Activity</h3>
+                <button type="button" onclick="closeAnchorEditorModal()" class="text-slate-500 hover:text-white cursor-pointer">
+                    <i class="fa-solid fa-times text-lg"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-3.5 text-xs">
+                <input type="hidden" id="anchor-edit-id" value="">
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Day of Week</label>
+                        <select id="anchor-weekday" class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500 cursor-pointer">
+                            <option value="Mon">Monday</option>
+                            <option value="Tue">Tuesday</option>
+                            <option value="Wed">Wednesday</option>
+                            <option value="Thu">Thursday</option>
+                            <option value="Fri">Friday</option>
+                            <option value="Sat">Saturday</option>
+                            <option value="Sun">Sunday</option>
+                        </select>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Activity Title</label>
+                        <input type="text" id="anchor-title" placeholder="e.g., Wednesday Volleyball"
+                            class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Type</label>
+                        <select id="anchor-type" class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500 cursor-pointer">
+                            <option value="sport">Sport</option>
+                            <option value="run">Run</option>
+                            <option value="walk">Walk</option>
+                            <option value="bike">Bike</option>
+                            <option value="swim">Swim</option>
+                            <option value="strength">Strength</option>
+                            <option value="yoga">Yoga</option>
+                            <option value="stretching">Stretching</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Est. Time (min)</label>
+                        <input type="number" id="anchor-duration" min="10" max="240" value="60"
+                            class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Effort Zone</label>
+                        <select id="anchor-zone" class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500 cursor-pointer">
+                            <option value="1">Z-1 Recovery</option>
+                            <option value="2">Z-2 Easy</option>
+                            <option value="3" selected>Z-3 Moderate</option>
+                            <option value="4">Z-4 Hard</option>
+                            <option value="5">Z-5 Max</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Body Impact Profile</label>
+                        <select id="anchor-impact" class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500 cursor-pointer">
+                            <option value="lower_high">High Lower-Body / Jumping</option>
+                            <option value="lower_moderate">Moderate Running / Legs</option>
+                            <option value="upper_core">Upper Body / Core</option>
+                            <option value="low_impact">Low Impact / Mobility</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Est. Distance (mi, opt)</label>
+                        <input type="number" step="0.1" min="0" id="anchor-distance" placeholder="Optional"
+                            class="w-full bg-slate-950 border border-slate-800 text-white font-bold p-2.5 rounded-xl focus:outline-none focus:border-teal-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Coach Notes (Optional)</label>
+                    <input type="text" id="anchor-notes" placeholder="e.g., Hard jumping &amp; lateral movement"
+                        class="w-full bg-slate-950 border border-slate-800 text-slate-200 font-medium p-2.5 rounded-xl focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="flex items-center gap-2 pt-2">
+                    <button type="button" onclick="closeAnchorEditorModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Cancel</button>
+                    <button type="button" onclick="saveRecurringAnchor()" class="flex-1 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black cursor-pointer">Save Scheduled Activity</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -2702,6 +2978,49 @@
                         </div>
                     </div>
 
+                    <div id="modal-secondary-goal-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-violet-400 block text-[10px] uppercase font-bold tracking-wider">Ongoing Secondary Goal (Persists Across Goals)</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="modal-sec-goal-toggle" class="sr-only peer" onchange="toggleModalSecondaryGoalUI(this.checked)">
+                                <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
+                            </label>
+                        </div>
+                        <div id="modal-sec-goal-fields" class="hidden bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-2.5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <span class="text-slate-500 block text-[10px]">Focus Preset:</span>
+                                    <select id="modal-sec-goal-preset" onchange="handleSecondaryGoalPresetChange('modal')" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-violet-500">
+                                        <option value="vertical_jump">Vertical Jump / Explosive Power</option>
+                                        <option value="upper_strength">Upper-Body Strength</option>
+                                        <option value="mobility_durability">Mobility &amp; Injury Resilience</option>
+                                        <option value="body_recomp">Lean Body Composition</option>
+                                        <option value="custom">Custom Focus</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <span class="text-slate-500 block text-[10px]">Goal Label:</span>
+                                    <input type="text" id="modal-sec-goal-label" placeholder="e.g. Increase Vertical Jump" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-violet-500">
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block text-[10px]">Notes (Optional):</span>
+                                <input type="text" id="modal-sec-goal-notes" placeholder="e.g. Focus on explosive takeoff &amp; landing" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-violet-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="modal-health-target-date-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
+                        <span class="text-emerald-400 block mb-2 text-[10px] uppercase font-bold tracking-wider">Target Milestone Date (Optional)</span>
+                        <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                            <div class="flex-1">
+                                <span class="text-slate-500 block text-[10px]">Milestone / Event Date:</span>
+                                <input type="date" id="modal-health-target-date" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-emerald-500">
+                            </div>
+                            <button type="button" onclick="const el=document.getElementById('modal-health-target-date'); if(el) el.value='';" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold cursor-pointer self-end">Clear Date</button>
+                        </div>
+                    </div>
+
                     <div id="modal-race-logistics-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
                         <span class="text-amber-400 block mb-2 text-[10px] uppercase font-bold tracking-wider">Race Day Logistics (Weather & Timeline)</span>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-950 p-3 rounded-2xl border border-slate-800">
@@ -2748,7 +3067,7 @@
                 <div class="flex flex-col sm:flex-row gap-3 text-xs font-bold pt-4 border-t border-slate-800/60 mt-4">
                     <button onclick="openStartNewJourneyModal()"
                         class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-rotate-right"></i> Start New Journey
+                        <i class="fa-solid fa-rotate-right"></i> Start New Goal
                     </button>
                     <button onclick="refreshAIInsights()" id="btn-refresh-insights"
                         class="flex-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
@@ -2758,6 +3077,11 @@
                         class="flex-1 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-timeline"></i> Refresh Timeline
                     </button>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-slate-800/50 flex items-center justify-center gap-2 text-[10px] text-slate-500 font-mono">
+                    <span>YourFlow</span>
+                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.4.1 • 2026.12.21</span>
+                    <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                 </div>
             </div>
         </div>
@@ -3173,7 +3497,7 @@
         // ------------------ WORKOUT FILE PARSER ENGINE ------------------
     </script>
     <script src="js/gpx-parser.js?v=20261216"></script>
-    <script src="js/journey.js?v=20261217b"></script>
+    <script src="js/journey.js?v=20261219b"></script>
     <script>
 
 
@@ -3447,8 +3771,12 @@
                             if (typeof userProfileData === 'object' && userProfileData) {
                                 userProfileData.journeyTitle = newTitle;
                             }
-                            const homeTitle = document.getElementById('plan-title');
-                            if (homeTitle) homeTitle.innerText = newTitle;
+                            if (typeof syncHomeHeaderTitle === 'function') {
+                                syncHomeHeaderTitle(userProfileData);
+                            } else {
+                                const homeTitle = document.getElementById('plan-title');
+                                if (homeTitle) homeTitle.innerText = newTitle;
+                            }
                             flashWhySaved();
                         } catch (err) {
                             console.error("Failed to update journey title: ", err);
@@ -3571,106 +3899,225 @@
         </div>
     </div>
 
-    <!-- Add Activity Modal -->
+    <!-- Unified Log / Add Activity Modal (Phase 2) -->
     <div id="add-activity-modal"
         class="fixed inset-0 z-[99999] hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
         onclick="if(event.target === this) closeAddActivityModal()">
         <div
-            class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden relative animate-fade-in">
-            <div class="px-6 py-5 border-b border-slate-800 flex items-center justify-between">
-                <h3 class="text-lg font-bold text-white tracking-tight">Add Workout</h3>
-                <button onclick="closeAddActivityModal()" class="text-slate-500 hover:text-white transition-colors"
+            class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden relative animate-fade-in">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 id="add-activity-modal-title" class="text-base sm:text-lg font-bold text-white tracking-tight">Log or Add Activity</h3>
+                    <p id="add-activity-modal-subtitle" class="text-[11px] text-slate-400">Works on any day, including Recovery Days</p>
+                </div>
+                <button onclick="closeAddActivityModal()" class="text-slate-500 hover:text-white transition-colors cursor-pointer"
                     id="close-add-modal-btn">
                     <i class="fa-solid fa-times text-xl"></i>
                 </button>
             </div>
-            <div class="p-6 relative z-10 space-y-6">
-                <!-- Select Type -->
-                <div>
-                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Activity
-                        Type</label>
-                    <select id="add-activity-type" onchange="handleAddActivityTypeChange()"
-                        class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-3 rounded-xl focus:outline-none focus:border-indigo-500 cursor-pointer">
-                        <option value="" disabled selected>Select Type...</option>
-                        <option value="run">Run</option>
-                        <option value="walk">Walk</option>
-                        <option value="bike">Bike</option>
-                        <option value="swim">Swim</option>
-                        <option value="strength">Strength</option>
-                        <option value="core">Core</option>
-                        <option value="yoga">Yoga</option>
-                        <option value="stretching">Stretching</option>
-                        <option value="sport">Sport</option>
-                    </select>
+
+            <!-- Mode Tabs (hidden while viewing Coach Impact Verdict) -->
+            <div id="add-activity-tabs-bar" class="px-5 pt-4 shrink-0">
+                <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-950 rounded-xl border border-slate-800">
+                    <button type="button" id="add-tab-log" onclick="switchAddActivityTab('log')"
+                        class="py-2 px-3 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition-all cursor-pointer">
+                        <i class="fa-solid fa-check-double mr-1"></i> Log Activity I Did
+                    </button>
+                    <button type="button" id="add-tab-coach" onclick="switchAddActivityTab('coach')"
+                        class="py-2 px-3 rounded-lg text-xs font-extrabold text-slate-400 hover:text-white transition-all cursor-pointer">
+                        <i class="fa-solid fa-hexagon-nodes-bolt mr-1"></i> Ask Coach to Build
+                    </button>
                 </div>
+            </div>
 
-                <!-- Dynamic Content Area -->
-                <div id="add-activity-dynamic-area" class="hidden">
-                    <!-- Manual Inputs -->
-                    <div id="add-activity-manual-form" class="hidden space-y-4">
-                        <p class="text-xs text-slate-400">Enter your expected workout metrics.</p>
-
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label
-                                    class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Duration
-                                    (mins)</label>
-                                <input type="number" id="add-activity-duration" placeholder="e.g. 45"
-                                    class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-3 rounded-xl focus:outline-none focus:border-indigo-500">
-                            </div>
-                            <div id="add-activity-distance-container">
-                                <label
-                                    class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Distance
-                                    (mi)</label>
-                                <input type="number" step="0.1" id="add-activity-distance" placeholder="e.g. 3.1"
-                                    class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-3 rounded-xl focus:outline-none focus:border-indigo-500">
-                            </div>
+            <div class="p-5 relative z-10 overflow-y-auto space-y-4">
+                <!-- TAB 1: LOG ACTIVITY I DID -->
+                <div id="add-activity-log-pane" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Activity Type</label>
+                            <select id="log-activity-type" onchange="handleLogActivityTypeChange()"
+                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                <option value="sport">Sport (Volleyball, Bball, etc.)</option>
+                                <option value="run">Run</option>
+                                <option value="walk">Walk / Hike</option>
+                                <option value="bike">Bike / Cycling</option>
+                                <option value="swim">Swim</option>
+                                <option value="strength">Strength / Lift</option>
+                                <option value="yoga">Yoga / Mobility</option>
+                                <option value="stretching">Stretching / Recovery</option>
+                                <option value="custom">Custom Activity</option>
+                            </select>
                         </div>
                         <div>
-                            <label
-                                class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Effort
-                                / Notes</label>
-                            <input type="text" id="add-activity-notes" placeholder="e.g. Easy effort, recovery"
-                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-3 rounded-xl focus:outline-none focus:border-indigo-500">
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Activity Title (Optional)</label>
+                            <input type="text" id="log-activity-title" placeholder="e.g. Wednesday Volleyball"
+                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
                         </div>
-                        <button onclick="submitManualSecondaryWorkout()"
-                            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(79,70,229,0.3)] mt-2">
-                            Add Workout
-                        </button>
                     </div>
 
-                    <!-- AI Coach area -->
-                    <div id="add-activity-ai-form"
-                        class="hidden space-y-4 flex flex-col items-center justify-center p-4">
-                        <div
-                            class="w-12 h-12 bg-indigo-500/10 rounded-full flex items-center justify-center text-indigo-400 text-2xl mb-2">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Duration (mins)</label>
+                            <input type="number" min="1" id="log-activity-duration" placeholder="e.g. 60"
+                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
                         </div>
-                        <p class="text-sm text-slate-300 text-center font-medium">Ask Coach for a smart recommendation.
-                        </p>
-                        <p class="text-[11px] text-slate-500 text-center px-4">Coach will generate a short,
-                            complementary activity tailored to your active Flow.</p>
+                        <div id="log-activity-distance-container">
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Distance (mi)</label>
+                            <input type="number" step="0.1" min="0" id="log-activity-distance" placeholder="Optional"
+                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Avg HR (BPM)</label>
+                            <input type="number" min="40" max="230" id="log-activity-hr" placeholder="Optional"
+                                class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
 
-                        <button onclick="submitQuickRun()" id="btn-quick-run"
-                            class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] mt-2 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-person-running"></i> Add Quick Easy Run
-                        </button>
-                        <button onclick="submitQuickStrength()" id="btn-quick-strength"
-                            class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] mt-2 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-dumbbell"></i> Add Bodyweight Routine
-                        </button>
-                        <button onclick="submitQuickRoutine()" id="btn-quick-routine"
-                            class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] mt-2 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-bolt"></i> <span id="quick-routine-text">Add Basic Routine</span>
-                        </button>
+                    <!-- Effort Zone Pills -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Effort Zone</label>
+                        <input type="hidden" id="log-activity-zone" value="3">
+                        <div id="log-activity-zone-pills" class="grid grid-cols-5 gap-1.5">
+                            <button type="button" data-zone="1" onclick="selectLogActivityZone(1)" class="log-zone-pill py-2 rounded-xl border border-slate-800 bg-slate-950 text-blue-400 text-[11px] font-black cursor-pointer transition-all">Z-1<span class="block text-[8px] font-normal text-slate-400">Easy</span></button>
+                            <button type="button" data-zone="2" onclick="selectLogActivityZone(2)" class="log-zone-pill py-2 rounded-xl border border-slate-800 bg-slate-950 text-emerald-400 text-[11px] font-black cursor-pointer transition-all">Z-2<span class="block text-[8px] font-normal text-slate-400">Light</span></button>
+                            <button type="button" data-zone="3" onclick="selectLogActivityZone(3)" class="log-zone-pill py-2 rounded-xl border border-amber-500/60 bg-amber-500/15 text-amber-300 text-[11px] font-black cursor-pointer transition-all ring-1 ring-amber-500/40">Z-3<span class="block text-[8px] font-normal text-amber-200/80">Mod</span></button>
+                            <button type="button" data-zone="4" onclick="selectLogActivityZone(4)" class="log-zone-pill py-2 rounded-xl border border-slate-800 bg-slate-950 text-orange-400 text-[11px] font-black cursor-pointer transition-all">Z-4<span class="block text-[8px] font-normal text-slate-400">Hard</span></button>
+                            <button type="button" data-zone="5" onclick="selectLogActivityZone(5)" class="log-zone-pill py-2 rounded-xl border border-slate-800 bg-slate-950 text-rose-400 text-[11px] font-black cursor-pointer transition-all">Z-5<span class="block text-[8px] font-normal text-slate-400">Max</span></button>
+                        </div>
+                    </div>
 
-                        <button onclick="submitAISecondaryWorkout()" id="btn-ai-generate"
-                            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(79,70,229,0.3)] mt-2 flex items-center justify-center gap-2">
-                            <i class="fa-solid fa-bolt"></i> Generate Recommendation
-                        </button>
-                        <div id="add-activity-loading" class="hidden flex-col items-center justify-center py-4 w-full">
-                            <i class="fa-solid fa-circle-notch animate-spin text-2xl text-indigo-500 mb-3"></i>
-                            <p class="text-slate-400 text-sm font-medium">Coach is building your workout...</p>
+                    <!-- Optional GPX/TCX Upload -->
+                    <div class="flex items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+                        <div class="min-w-0">
+                            <span class="text-[11px] font-bold text-slate-300 block">Have a GPX / TCX file?</span>
+                            <span id="log-activity-gpx-status" class="text-[10px] text-slate-500 truncate block">Optional — auto-fills distance, time &amp; HR</span>
+                        </div>
+                        <label class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700 cursor-pointer transition-colors">
+                            <i class="fa-solid fa-file-arrow-up mr-1"></i> Upload
+                            <input type="file" id="log-activity-gpx" accept=".gpx,.tcx" class="hidden" onchange="handleLogActivityGpxUpload(this)">
+                        </label>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Notes / How It Felt</label>
+                        <input type="text" id="log-activity-notes" placeholder="e.g. Lots of jumping, calves a bit tight"
+                            class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-medium p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
+                    </div>
+
+                    <!-- Coach Auto-Adapt Toggle -->
+                    <label id="log-activity-ask-coach-wrap" class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-950/35 border border-indigo-500/30 cursor-pointer">
+                        <input type="checkbox" id="log-activity-ask-coach" checked class="mt-0.5 rounded bg-slate-900 border-indigo-500 text-indigo-500 focus:ring-indigo-500 cursor-pointer">
+                        <div class="text-xs">
+                            <span class="font-extrabold text-indigo-200 block">Update Plan Based on Other Activity Today</span>
+                            <span class="text-[11px] text-slate-400">Coach will check whether to keep, lighten, mark today satisfied, or shift a later workout — with your 1-tap approval.</span>
+                        </div>
+                    </label>
+
+                    <button type="button" id="btn-submit-logged-own" onclick="submitLoggedOwnActivity()"
+                        class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.25)] cursor-pointer flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check"></i> Save Completed Activity
+                    </button>
+                </div>
+
+                <!-- TAB 2: ASK COACH TO BUILD -->
+                <div id="add-activity-coach-pane" class="hidden space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Activity Type to Build</label>
+                        <select id="add-activity-type" onchange="handleAddActivityTypeChange()"
+                            class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-3 rounded-xl focus:outline-none focus:border-indigo-500 cursor-pointer">
+                            <option value="" disabled selected>Select Type...</option>
+                            <option value="run">Run</option>
+                            <option value="walk">Walk</option>
+                            <option value="bike">Bike</option>
+                            <option value="swim">Swim</option>
+                            <option value="strength">Strength</option>
+                            <option value="core">Core</option>
+                            <option value="yoga">Yoga</option>
+                            <option value="stretching">Stretching</option>
+                            <option value="sport">Sport</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Optional Focus or Constraints</label>
+                        <input type="text" id="coach-build-notes" placeholder="e.g. 20 mins explosive vertical prep, or light hip mobility"
+                            class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-medium p-2.5 rounded-xl focus:outline-none focus:border-indigo-500">
+                    </div>
+
+                    <div id="add-activity-dynamic-area" class="hidden space-y-3">
+                        <!-- Legacy manual fallback (kept hidden unless needed) -->
+                        <div id="add-activity-manual-form" class="hidden space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Duration (mins)</label>
+                                    <input type="number" id="add-activity-duration" placeholder="e.g. 45" class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl">
+                                </div>
+                                <div id="add-activity-distance-container">
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Distance (mi)</label>
+                                    <input type="number" step="0.1" id="add-activity-distance" placeholder="e.g. 3.1" class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl">
+                                </div>
+                            </div>
+                            <input type="text" id="add-activity-notes" placeholder="e.g. Easy effort" class="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm font-bold p-2.5 rounded-xl">
+                            <button type="button" onclick="submitManualSecondaryWorkout()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl cursor-pointer">
+                                Add Planned Activity
+                            </button>
+                        </div>
+
+                        <!-- AI Coach area -->
+                        <div id="add-activity-ai-form" class="hidden space-y-2.5 flex flex-col items-center justify-center pt-1">
+                            <button type="button" onclick="submitQuickRun()" id="btn-quick-run"
+                                class="hidden w-full bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-person-running"></i> Quick Preset: 20m Easy Run
+                            </button>
+                            <button type="button" onclick="submitQuickStrength()" id="btn-quick-strength"
+                                class="hidden w-full bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-dumbbell"></i> Quick Preset: 15m Bodyweight Circuit
+                            </button>
+                            <button type="button" onclick="submitQuickRoutine()" id="btn-quick-routine"
+                                class="hidden w-full bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-xs">
+                                <i class="fa-solid fa-bolt"></i> <span id="quick-routine-text">Add Basic Routine</span>
+                            </button>
+
+                            <button type="button" onclick="submitAISecondaryWorkout()" id="btn-ai-generate"
+                                class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl transition-all shadow-[0_0_15px_rgba(79,70,229,0.3)] flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-hexagon-nodes-bolt"></i> Ask Coach to Build This Workout
+                            </button>
+                            <div id="add-activity-loading" class="hidden flex-col items-center justify-center py-4 w-full">
+                                <i class="fa-solid fa-circle-notch animate-spin text-2xl text-indigo-500 mb-2"></i>
+                                <p class="text-slate-400 text-xs font-medium">Coach is building a complementary session...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW 3: COACH EXTERNAL ACTIVITY REBALANCER RECOMMENDATION -->
+                <div id="add-activity-impact-view" class="hidden space-y-4">
+                    <div id="impact-loading-state" class="flex flex-col items-center justify-center py-8 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 text-xl mb-3">
+                            <i class="fa-solid fa-circle-notch animate-spin"></i>
+                        </div>
+                        <p class="text-sm font-bold text-white">Coach is checking your Flow...</p>
+                        <p class="text-xs text-slate-400 mt-1">Comparing today's effort against your remaining sessions</p>
+                    </div>
+                    <div id="impact-result-state" class="hidden space-y-4">
+                        <div class="flex items-center gap-2">
+                            <span id="impact-verdict-badge" class="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border"></span>
+                        </div>
+                        <div>
+                            <h4 id="impact-headline" class="text-base font-black text-white"></h4>
+                            <p id="impact-explanation" class="text-xs text-slate-300 leading-relaxed mt-1.5"></p>
+                        </div>
+                        <div id="impact-preview-box" class="hidden p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs"></div>
+                        <div id="impact-actions-bar" class="flex flex-col sm:flex-row gap-2 pt-2">
+                            <button type="button" id="btn-apply-impact-rec" onclick="applyExternalActivityRecommendation()"
+                                class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 px-4 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 text-xs">
+                                <i class="fa-solid fa-check"></i> Apply Coach Recommendation
+                            </button>
+                            <button type="button" id="btn-keep-original-plan" onclick="closeAddActivityModal()"
+                                class="sm:w-auto px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs border border-slate-700 cursor-pointer transition-colors">
+                                Keep Original Plan
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -3678,7 +4125,7 @@
         </div>
     </div>
 
-    <script src="js/activity-modal.js?v=20261216"></script>
+    <script src="js/activity-modal.js?v=20261218"></script>
     <script src="js/challenges.js?v=20261214"></script>
     <!-- EQUIPMENT SELECTION MODAL -->
     <div id="equipment-selection-modal"
@@ -3788,24 +4235,24 @@
     </div>
     <script src="js/pace-math.js?v=20261201"></script>
     <script src="js/gatekeeper.js"></script>
-    <script src="js/schedule.js?v=20261214"></script>
+    <script src="js/schedule.js?v=20261218"></script>
     <script src="js/pace-volume.js?v=20261216"></script>
-    <script src="js/timeline.js?v=20261201"></script>
+    <script src="js/timeline.js?v=20261219"></script>
     <script src="js/workout-logging.js?v=20261201"></script>
     <script src="js/timer-utils.js"></script>
     <script src="js/workout-cockpit.js"></script>
-    <script src="js/workouts.js?v=20261217b"></script>
+    <script src="js/workouts.js?v=20261218"></script>
     <script src="js/strength-guides.js"></script>
-    <script src="js/profile-settings.js?v=20261201"></script>
+    <script src="js/profile-settings.js?v=20261221"></script>
     <script src="js/weight-tracking.js?v=20261214"></script>
-    <script src="js/phase-generation.js?v=20261217b"></script>
+    <script src="js/phase-generation.js?v=20261219b"></script>
     <script src="js/gpx-handlers.js"></script>
     <script src="js/timeline-utils.js"></script>
     <script src="js/loaders.js"></script>
     <script src="js/schedule-modals.js?v=20261214"></script>
     <script src="js/calendar-export.js?v=20261201"></script>
     <script src="js/race-week.js?v=20261214"></script>
-    <script src="js/onboarding.js?v=20261217b"></script>
+    <script src="js/onboarding.js?v=20261221"></script>
     <script src="js/dev-simulator.js?v=20261201"></script>
     <!-- Pace Breakdown Modal -->
     <div id="pace-breakdown-modal"
