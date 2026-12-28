@@ -5,6 +5,238 @@
 
 window.workoutCockpitState = window.workoutCockpitState || {};
 
+const COCKPIT_STORAGE_PREFIX = 'yf_cockpit_progress_v1';
+const COCKPIT_STORAGE_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours
+
+function getCockpitStorageKey(stepId) {
+    const uid = (typeof userId !== 'undefined' && userId) ? String(userId) : 'anon';
+    return `${COCKPIT_STORAGE_PREFIX}:${uid}:${stepId}`;
+}
+
+function hasCockpitProgress(state) {
+    if (!state) return false;
+    if (state.completedActivities && state.completedActivities.size > 0) return true;
+    if (state.currentCircuitRound && state.currentCircuitRound > 1) return true;
+    if (state.completedSets) {
+        for (const key of Object.keys(state.completedSets)) {
+            const setObj = state.completedSets[key];
+            if (setObj && setObj.size > 0) return true;
+        }
+    }
+    if (state.sideState) {
+        for (const key of Object.keys(state.sideState)) {
+            if (Number(state.sideState[key]) > 1) return true;
+        }
+    }
+    return false;
+}
+
+function getCockpitResumeIndex(state) {
+    if (!state || !Array.isArray(state.activities) || state.activities.length === 0) return 0;
+    const maxIdx = state.activities.length - 1;
+    const currentIdx = Math.max(0, Math.min(Number(state.activeIdx) || 0, maxIdx));
+    if (!state.completedActivities.has(currentIdx)) {
+        return currentIdx;
+    }
+
+    // Find next uncompleted activity in natural phase order
+    const prepIndices = getPrepActivityIndices(state);
+    const workIndices = getWorkActivityIndices(state);
+    const coolIndices = getCoolActivityIndices(state);
+
+    // If all work for this circuit round is done and more rounds remain, resume into next round's first work movement
+    if (state.isCircuit && state.circuitRounds > 1 && state.currentCircuitRound < state.circuitRounds && workIndices.length > 0 && workIndices.every(i => state.completedActivities.has(i))) {
+        return workIndices[0];
+    }
+
+    const ordered = state.isCircuit && state.circuitRounds > 1
+        ? [...prepIndices, ...workIndices, ...coolIndices]
+        : state.activities.map((_, i) => i);
+
+    const nextUncompleted = ordered.find(idx => !state.completedActivities.has(idx));
+    return nextUncompleted !== undefined ? nextUncompleted : currentIdx;
+}
+
+function saveCockpitProgress(stepId) {
+    const state = window.workoutCockpitState[stepId];
+    if (!state) return;
+    try {
+        const key = getCockpitStorageKey(stepId);
+        if (!hasCockpitProgress(state)) {
+            localStorage.removeItem(key);
+        } else {
+            const serializedSets = {};
+            if (state.completedSets) {
+                Object.keys(state.completedSets).forEach(idx => {
+                    const s = state.completedSets[idx];
+                    if (s && s.size > 0) serializedSets[idx] = Array.from(s);
+                });
+            }
+            const payload = {
+                v: 1,
+                updatedAt: Date.now(),
+                activityCount: Array.isArray(state.activities) ? state.activities.length : 0,
+                activeIdx: getCockpitResumeIndex(state),
+                completedActivities: Array.from(state.completedActivities || []),
+                completedSets: serializedSets,
+                currentCircuitRound: state.currentCircuitRound || 1,
+                sideState: state.sideState || {}
+            };
+            localStorage.setItem(key, JSON.stringify(payload));
+        }
+    } catch (err) {
+        console.warn('Could not persist workout cockpit progress:', err);
+    }
+    syncWorkoutListProgressUI(stepId);
+}
+
+function loadCockpitProgress(stepId, activityCount) {
+    try {
+        const key = getCockpitStorageKey(stepId);
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.v !== 1) return null;
+        if (parsed.updatedAt && (Date.now() - parsed.updatedAt) > COCKPIT_STORAGE_TTL_MS) {
+            localStorage.removeItem(key);
+            return null;
+        }
+        if (typeof activityCount === 'number' && activityCount > 0 && parsed.activityCount !== activityCount) {
+            localStorage.removeItem(key);
+            return null;
+        }
+        return parsed;
+    } catch (err) {
+        return null;
+    }
+}
+
+function clearCockpitProgress(stepId) {
+    try {
+        localStorage.removeItem(getCockpitStorageKey(stepId));
+    } catch (err) {
+        // Ignore storage errors
+    }
+    const state = window.workoutCockpitState[stepId];
+    if (state) {
+        state.activeIdx = 0;
+        state.completedActivities = new Set();
+        state.completedSets = {};
+        state.currentCircuitRound = 1;
+        state.sideState = {};
+        state.isTransitioning = false;
+    }
+    syncWorkoutListProgressUI(stepId);
+}
+
+function restartCockpitSession(stepId) {
+    if (window.workoutTimer) {
+        window.workoutTimer.stop();
+    }
+    clearCockpitProgress(stepId);
+    const cockpitView = document.getElementById(`workout-cockpit-view-${stepId}`);
+    if (cockpitView && !cockpitView.classList.contains('hidden')) {
+        renderCockpitHeroStage(stepId);
+        renderCockpitPlaylist(stepId);
+        updateCockpitProgressBar(stepId);
+    }
+}
+
+function syncWorkoutListProgressUI(stepId) {
+    const state = window.workoutCockpitState[stepId];
+    if (!state || !Array.isArray(state.activities)) return;
+
+    const inProgress = hasCockpitProgress(state);
+    const resumeIdx = getCockpitResumeIndex(state);
+    const prepIndices = getPrepActivityIndices(state);
+    const workIndices = getWorkActivityIndices(state);
+    const coolIndices = getCoolActivityIndices(state);
+
+    const isEntireComplete =
+        prepIndices.every(i => state.completedActivities.has(i)) &&
+        workIndices.every(i => state.completedActivities.has(i)) &&
+        coolIndices.every(i => state.completedActivities.has(i)) &&
+        (!state.isCircuit || state.currentCircuitRound >= state.circuitRounds);
+
+    // 1. Update each movement row in Overview list
+    state.activities.forEach((act, idx) => {
+        const row = document.getElementById(`workout-list-item-${stepId}-${idx}`);
+        const badge = document.getElementById(`workout-list-badge-${stepId}-${idx}`);
+        const cta = document.getElementById(`workout-list-cta-${stepId}-${idx}`);
+        if (!row) return;
+
+        const isDone = state.completedActivities.has(idx);
+        const doneSets = state.completedSets && state.completedSets[idx] ? state.completedSets[idx].size : 0;
+        const isPartialSets = !isDone && doneSets > 0 && act.sets > 1 && !state.isCircuit;
+        const isResumeTarget = inProgress && !isEntireComplete && idx === resumeIdx;
+        const isWork = act.type === 'work';
+
+        if (isDone) {
+            row.className = 'flex flex-col gap-1 p-3.5 sm:p-4 rounded-2xl border bg-slate-900/35 border-teal-500/30 opacity-75 transition-all cursor-pointer group hover:opacity-100 hover:border-teal-400/50 active:scale-98 shadow-sm';
+            if (badge) {
+                badge.className = 'w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 border border-teal-500/40 flex items-center justify-center text-[11px] font-black shrink-0';
+                badge.innerHTML = '<i class="fa-solid fa-check text-[10px]"></i>';
+            }
+            if (cta) {
+                cta.className = 'text-[11px] font-bold text-teal-400 shrink-0 flex items-center gap-1';
+                cta.innerHTML = 'Done <i class="fa-solid fa-check text-[9px]"></i>';
+            }
+        } else if (isResumeTarget) {
+            row.className = 'flex flex-col gap-1 p-3.5 sm:p-4 rounded-2xl border bg-indigo-950/35 border-indigo-500/60 transition-all cursor-pointer group hover:bg-indigo-950/50 active:scale-98 shadow-sm';
+            if (badge) {
+                badge.className = 'w-6 h-6 rounded-full bg-indigo-500 text-white border border-indigo-400 flex items-center justify-center text-[10px] font-black shrink-0';
+                badge.innerHTML = '<i class="fa-solid fa-play ml-0.5 text-[8px]"></i>';
+            }
+            if (cta) {
+                cta.className = 'text-[11px] font-bold text-indigo-300 shrink-0 flex items-center gap-1';
+                cta.innerHTML = isPartialSets
+                    ? `Set ${doneSets + 1}/${act.sets} <i class="fa-solid fa-play text-[8px]"></i>`
+                    : 'Resume <i class="fa-solid fa-play text-[8px]"></i>';
+            }
+        } else {
+            row.className = `flex flex-col gap-1 p-3.5 sm:p-4 rounded-2xl border ${isWork ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/60' : 'bg-slate-900/30 border-slate-800/40 border-dashed'} transition-all cursor-pointer group hover:bg-slate-800/60 active:scale-98 shadow-sm`;
+            if (badge) {
+                badge.className = `w-6 h-6 rounded-full ${isWork ? 'bg-slate-800 text-indigo-300 border border-slate-700' : 'bg-slate-800/50 text-slate-500'} flex items-center justify-center text-[11px] font-black font-mono shrink-0`;
+                badge.textContent = String(idx + 1);
+            }
+            if (cta) {
+                cta.className = 'text-[11px] font-bold text-indigo-400 group-hover:text-indigo-300 shrink-0 flex items-center gap-1';
+                cta.innerHTML = isPartialSets
+                    ? `${doneSets}/${act.sets} sets <i class="fa-solid fa-play text-[8px]"></i>`
+                    : 'Start <i class="fa-solid fa-play text-[8px]"></i>';
+            }
+        }
+    });
+
+    // 2. Update primary bottom CTA & optional Restart button
+    const startBtn = document.getElementById(`workout-list-start-btn-${stepId}`);
+    const restartBtn = document.getElementById(`workout-list-restart-btn-${stepId}`);
+    if (startBtn) {
+        if (isEntireComplete && inProgress) {
+            startBtn.innerHTML = `<i class="fa-solid fa-trophy text-xs text-emerald-200"></i> Finish &amp; Log`;
+            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(16,185,129,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+        } else if (inProgress) {
+            let progressLabel = `${state.completedActivities.size}/${state.activities.length}`;
+            if (state.isCircuit && state.circuitRounds > 1) {
+                const allWorkDoneThisRd = workIndices.length > 0 && workIndices.every(i => state.completedActivities.has(i));
+                const displayRound = (allWorkDoneThisRd && state.currentCircuitRound < state.circuitRounds)
+                    ? state.currentCircuitRound + 1
+                    : state.currentCircuitRound;
+                progressLabel = `Rd ${displayRound}/${state.circuitRounds}`;
+            }
+            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Resume (${progressLabel})`;
+            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+        } else {
+            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Start Workout`;
+            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+        }
+    }
+    if (restartBtn) {
+        restartBtn.classList.toggle('hidden', !inProgress);
+        restartBtn.classList.toggle('flex', inProgress);
+    }
+}
+
 /**
  * Activity category helpers
  */
@@ -87,20 +319,43 @@ function getDeterministicRoundRestSeconds(workoutState) {
 
 /**
  * Initialize or retrieve the cockpit session state for a given workout
+ * Automatically hydrates saved in-progress state from localStorage if available.
  */
-function getOrCreateCockpitState(stepId, workoutTitle, activities, isCircuit, circuitRounds) {
+function getOrCreateCockpitState(stepId, workoutTitle, activities, isCircuit, circuitRounds, isWorkoutCompleted = false) {
+    if (isWorkoutCompleted) {
+        clearCockpitProgress(stepId);
+    }
+
     if (!window.workoutCockpitState[stepId]) {
+        const safeActivities = activities || [];
+        const saved = isWorkoutCompleted ? null : loadCockpitProgress(stepId, safeActivities.length);
+        const restoredSets = {};
+        if (saved && saved.completedSets) {
+            Object.keys(saved.completedSets).forEach(idx => {
+                if (Array.isArray(saved.completedSets[idx])) {
+                    restoredSets[idx] = new Set(saved.completedSets[idx]);
+                }
+            });
+        }
+
+        const maxRounds = typeof circuitRounds === 'number' && circuitRounds > 0 ? circuitRounds : (isCircuit ? 3 : 1);
+        const restoredRound = saved && typeof saved.currentCircuitRound === 'number'
+            ? Math.max(1, Math.min(saved.currentCircuitRound, maxRounds))
+            : 1;
+
         window.workoutCockpitState[stepId] = {
             stepId: stepId,
             workoutTitle: workoutTitle || 'Workout',
-            activities: activities || [],
-            activeIdx: 0,
-            completedActivities: new Set(),
-            completedSets: {}, // { [actIdx]: Set([setIndices]) }
+            activities: safeActivities,
+            activeIdx: saved && typeof saved.activeIdx === 'number'
+                ? Math.max(0, Math.min(saved.activeIdx, Math.max(0, safeActivities.length - 1)))
+                : 0,
+            completedActivities: new Set(saved && Array.isArray(saved.completedActivities) ? saved.completedActivities : []),
+            completedSets: restoredSets, // { [actIdx]: Set([setIndices]) }
             isCircuit: !!isCircuit,
-            circuitRounds: typeof circuitRounds === 'number' && circuitRounds > 0 ? circuitRounds : (isCircuit ? 3 : 1),
-            currentCircuitRound: 1,
-            sideState: {}, // { [actIdx]: 1 | 2 } for per-side exercises
+            circuitRounds: maxRounds,
+            currentCircuitRound: restoredRound,
+            sideState: (saved && saved.sideState && typeof saved.sideState === 'object') ? saved.sideState : {}, // { [actIdx]: 1 | 2 }
             isTransitioning: false
         };
     } else {
@@ -119,8 +374,9 @@ function getOrCreateCockpitState(stepId, workoutTitle, activities, isCircuit, ci
 
 /**
  * Launch the 50/50 Workout Cockpit
+ * When startIdx is omitted/null, automatically resumes at the user's saved position.
  */
-function startWorkoutCockpit(stepId, startIdx = 0) {
+function startWorkoutCockpit(stepId, startIdx = null) {
     const state = window.workoutCockpitState[stepId];
     if (!state || !state.activities || state.activities.length === 0) return;
 
@@ -130,8 +386,31 @@ function startWorkoutCockpit(stepId, startIdx = 0) {
         window.workoutTimer.requestWakeLock();
     }
 
-    // 2. Set active index
-    state.activeIdx = Math.max(0, Math.min(startIdx, state.activities.length - 1));
+    // 2. Set active index (smart resume when omitted)
+    const workIndices = getWorkActivityIndices(state);
+    const isPendingNextCircuitRound =
+        (startIdx === null || startIdx === undefined) &&
+        state.isCircuit &&
+        state.circuitRounds > 1 &&
+        state.currentCircuitRound < state.circuitRounds &&
+        workIndices.length > 0 &&
+        workIndices.every(i => state.completedActivities.has(i));
+
+    if (isPendingNextCircuitRound) {
+        state.currentCircuitRound++;
+        workIndices.forEach(idx => {
+            state.completedActivities.delete(idx);
+            delete state.completedSets[idx];
+            delete state.sideState[idx];
+        });
+        state.activeIdx = workIndices[0];
+        saveCockpitProgress(stepId);
+    } else {
+        const targetIdx = (typeof startIdx === 'number' && !isNaN(startIdx))
+            ? startIdx
+            : getCockpitResumeIndex(state);
+        state.activeIdx = Math.max(0, Math.min(targetIdx, state.activities.length - 1));
+    }
     state.isTransitioning = false;
 
     // 3. Switch View
@@ -155,6 +434,11 @@ function startWorkoutCockpit(stepId, startIdx = 0) {
 function exitWorkoutCockpit(stepId) {
     if (window.workoutTimer) {
         window.workoutTimer.stop();
+    }
+    const state = window.workoutCockpitState[stepId];
+    if (state) {
+        state.isTransitioning = false;
+        saveCockpitProgress(stepId);
     }
 
     const listView = document.getElementById(`workout-list-view-${stepId}`);
@@ -280,6 +564,7 @@ function jumpToCockpitExercise(stepId, targetIdx) {
 
     state.isTransitioning = false;
     state.activeIdx = targetIdx;
+    saveCockpitProgress(stepId);
     renderCockpitHeroStage(stepId);
     renderCockpitPlaylist(stepId);
     updateCockpitProgressBar(stepId);
@@ -492,11 +777,14 @@ function handleCockpitActivityFinished(stepId, actIdx) {
             }
         }
         if (nextUncompleted !== -1) {
+            state.activeIdx = nextUncompleted;
+            saveCockpitProgress(stepId);
             const isPrepOrCool = prepIndices.includes(actIdx) || coolIndices.includes(actIdx);
             const restSec = isPrepOrCool ? 15 : getDeterministicRestSeconds(state, act);
             const nextAct = state.activities[nextUncompleted];
             startCockpitTransitionTimer(stepId, restSec, nextAct ? nextAct.name : 'Next Exercise', nextUncompleted);
         } else {
+            saveCockpitProgress(stepId);
             renderCockpitHeroStage(stepId);
         }
         renderCockpitPlaylist(stepId);
@@ -515,11 +803,15 @@ function handleCockpitActivityFinished(stepId, actIdx) {
         // 1. WARMUP PHASE (Outside circuit loop)
         const uncompletedPrep = prepIndices.find(idx => !state.completedActivities.has(idx));
         if (uncompletedPrep !== undefined) {
+            state.activeIdx = uncompletedPrep;
+            saveCockpitProgress(stepId);
             const nextAct = state.activities[uncompletedPrep];
             startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Next Warm-up', uncompletedPrep);
         } else {
             // Warmup finished -> Transition into Circuit Round 1!
             const firstWorkIdx = workIndices[0] !== undefined ? workIndices[0] : 0;
+            state.activeIdx = firstWorkIdx;
+            saveCockpitProgress(stepId);
             const nextAct = state.activities[firstWorkIdx];
             startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Round 1', firstWorkIdx, 'Warm-up Complete • Starting Round 1');
         }
@@ -529,6 +821,8 @@ function handleCockpitActivityFinished(stepId, actIdx) {
 
         if (uncompletedWork !== undefined) {
             // Deterministic inter-activity rest
+            state.activeIdx = uncompletedWork;
+            saveCockpitProgress(stepId);
             const restSec = getDeterministicRestSeconds(state, act);
             const nextAct = state.activities[uncompletedWork];
             const workCompletedCount = workIndices.filter(idx => state.completedActivities.has(idx)).length;
@@ -537,15 +831,19 @@ function handleCockpitActivityFinished(stepId, actIdx) {
             // All work activities completed for THIS round!
             if (state.currentCircuitRound < state.circuitRounds) {
                 // Post-Round Recovery (Rest between rounds)
+                saveCockpitProgress(stepId);
                 renderCockpitRoundRecovery(stepId);
             } else {
                 // Final round finished! Check if there are cool-down activities
                 const uncompletedCool = coolIndices.find(idx => !state.completedActivities.has(idx));
                 if (uncompletedCool !== undefined) {
+                    state.activeIdx = uncompletedCool;
+                    saveCockpitProgress(stepId);
                     const nextAct = state.activities[uncompletedCool];
                     startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Cool-down', uncompletedCool, 'All Rounds Done • Heading to Cool-down');
                 } else {
                     // Entire workout complete!
+                    saveCockpitProgress(stepId);
                     renderCockpitHeroStage(stepId);
                 }
             }
@@ -554,10 +852,13 @@ function handleCockpitActivityFinished(stepId, actIdx) {
         // 3. COOLDOWN PHASE (Outside circuit loop)
         const uncompletedCool = coolIndices.find(idx => !state.completedActivities.has(idx));
         if (uncompletedCool !== undefined) {
+            state.activeIdx = uncompletedCool;
+            saveCockpitProgress(stepId);
             const nextAct = state.activities[uncompletedCool];
             startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Next Cool-down', uncompletedCool);
         } else {
             // Entire workout complete!
+            saveCockpitProgress(stepId);
             renderCockpitHeroStage(stepId);
         }
     }
@@ -810,6 +1111,7 @@ function skipCockpitTransition(stepId, nextIdx) {
     if (window.workoutTimer) window.workoutTimer.stop();
     state.isTransitioning = false;
     state.activeIdx = nextIdx;
+    saveCockpitProgress(stepId);
     renderCockpitHeroStage(stepId);
     renderCockpitPlaylist(stepId);
     updateCockpitProgressBar(stepId);
@@ -897,6 +1199,7 @@ function handleCockpitSetClick(stepId, actIdx, setIdx) {
         doneSets.delete(setIdx);
         state.completedActivities.delete(actIdx);
         if (window.workoutTimer) window.workoutTimer.stop();
+        saveCockpitProgress(stepId);
         renderCockpitHeroStage(stepId);
         renderCockpitPlaylist(stepId);
         updateCockpitProgressBar(stepId);
@@ -911,6 +1214,7 @@ function handleCockpitSetClick(stepId, actIdx, setIdx) {
         handleCockpitActivityFinished(stepId, actIdx);
     } else {
         const restSec = getDeterministicRestSeconds(state, act);
+        saveCockpitProgress(stepId);
         renderCockpitHeroStage(stepId);
         renderCockpitPlaylist(stepId);
         updateCockpitProgressBar(stepId);
@@ -1020,6 +1324,7 @@ function startCockpitTimedHold(stepId, actIdx, durationSec, isPerSide, sideNum) 
         () => {
             if (isPerSide && sideNum === 1) {
                 state.sideState[actIdx] = 2;
+                saveCockpitProgress(stepId);
                 renderCockpitHeroStage(stepId);
             } else {
                 handleCockpitActivityFinished(stepId, actIdx);
@@ -1038,6 +1343,7 @@ function handleCockpitSingleComplete(stepId, actIdx) {
     if (state.completedActivities.has(actIdx)) {
         // Redo / Uncheck
         state.completedActivities.delete(actIdx);
+        saveCockpitProgress(stepId);
         renderCockpitHeroStage(stepId);
         renderCockpitPlaylist(stepId);
         updateCockpitProgressBar(stepId);
@@ -1069,6 +1375,7 @@ function advanceCircuitRound(stepId) {
     });
 
     state.activeIdx = workIndices[0] !== undefined ? workIndices[0] : 0;
+    saveCockpitProgress(stepId);
 
     renderCockpitHeroStage(stepId);
     renderCockpitPlaylist(stepId);

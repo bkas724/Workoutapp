@@ -213,7 +213,7 @@ When tapping the Up-Next Card for any scheduled session containing movements or 
    - **Rest Runway Preview**: Automatically triggers a 30s rest countdown between sets, displaying the upcoming set and equipment directly beneath the timer ring (`Next: Set 2 of 3 • Dumbbells`).
    - **Patient Transitions**: When an exercise finishes, the app smoothly advances to the next movement and waits in a "Ready" state without auto-starting holds or rushing the athlete.
    - **Bottom 50% (Scrollable Gym Playlist)**: Displays the full session list, auto-scrolling to keep your active movement in view, and allowing 1-tap jumping to any machine if equipment is occupied.
-   - **Zero-Drift Background Timing & WakeLock**: Timers persist accurately across tab switches via epoch timestamps (`Date.now()`), synthesize 3-2-1 audio beeps and completion chimes, and maintain screen wake-lock throughout execution.
+   - **Zero-Drift Background Timing, WakeLock & Auto-Saved Progress**: Timers persist accurately across tab switches via epoch timestamps (`Date.now()`), synthesize 3-2-1 audio beeps and completion chimes, and maintain screen wake-lock throughout execution. In-progress sets, completed movements, active side, and circuit rounds auto-save to `localStorage` so closing the modal or refreshing the app lets you pick right back up via **`Resume`** (with a 1-tap `↺` restart option and automatic cleanup once the workout is logged).
 
 ### Recording Advanced Rep Splits & Structured Intervals
 For workouts designated with interval repetitions (e.g., *3 x 5 mins* tempo or *8 x 400m* track repeats):

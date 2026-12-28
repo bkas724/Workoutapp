@@ -1146,9 +1146,9 @@ function renderNextActivityCard() {
             circuitRounds = 3;
         }
 
-        // Initialize State in Memory
+        // Initialize State in Memory (hydrates any saved localStorage progress)
         if (typeof getOrCreateCockpitState === 'function') {
-            getOrCreateCockpitState(nextStep.id, nextStep.workoutTitle, displayActivities, isCircuit, circuitRounds);
+            getOrCreateCockpitState(nextStep.id, nextStep.workoutTitle, displayActivities, isCircuit, circuitRounds, !!nextStep.completed);
         }
 
         function formatActivityReps(actItem, isCirc) {
@@ -1208,13 +1208,13 @@ function renderNextActivityCard() {
             const cue = act.coachingCue || act.description || '';
             const isWork = act.type === 'work';
             return `
-                                    <div onclick="startWorkoutCockpit('${nextStep.id}', ${actIdx})" class="flex flex-col gap-1 p-3.5 sm:p-4 rounded-2xl border ${isWork ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/60' : 'bg-slate-900/30 border-slate-800/40 border-dashed'} transition-all cursor-pointer group hover:bg-slate-800/60 active:scale-98 shadow-sm">
+                                    <div id="workout-list-item-${nextStep.id}-${actIdx}" onclick="startWorkoutCockpit('${nextStep.id}', ${actIdx})" class="flex flex-col gap-1 p-3.5 sm:p-4 rounded-2xl border ${isWork ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/60' : 'bg-slate-900/30 border-slate-800/40 border-dashed'} transition-all cursor-pointer group hover:bg-slate-800/60 active:scale-98 shadow-sm">
                                         <div class="flex items-center justify-between gap-3">
                                             <div class="flex items-center gap-2.5 min-w-0">
-                                                <span class="w-6 h-6 rounded-full ${isWork ? 'bg-slate-800 text-indigo-300 border border-slate-700' : 'bg-slate-800/50 text-slate-500'} flex items-center justify-center text-[11px] font-black font-mono shrink-0">${actIdx + 1}</span>
+                                                <span id="workout-list-badge-${nextStep.id}-${actIdx}" class="w-6 h-6 rounded-full ${isWork ? 'bg-slate-800 text-indigo-300 border border-slate-700' : 'bg-slate-800/50 text-slate-500'} flex items-center justify-center text-[11px] font-black font-mono shrink-0">${actIdx + 1}</span>
                                                 <span class="text-xs sm:text-sm md:text-base font-bold text-slate-200 group-hover:text-white transition-colors truncate">${act.name}</span>
                                             </div>
-                                            <span class="text-[11px] font-bold text-indigo-400 group-hover:text-indigo-300 shrink-0 flex items-center gap-1">Start <i class="fa-solid fa-play text-[8px]"></i></span>
+                                            <span id="workout-list-cta-${nextStep.id}-${actIdx}" class="text-[11px] font-bold text-indigo-400 group-hover:text-indigo-300 shrink-0 flex items-center gap-1">Start <i class="fa-solid fa-play text-[8px]"></i></span>
                                         </div>
                                         <div class="flex items-center justify-between text-xs text-slate-400 pl-8.5">
                                             <span>${formatActivityReps(act, isCircuit)}</span>
@@ -1235,11 +1235,16 @@ function renderNextActivityCard() {
                                     <i class="fa-solid fa-clipboard-check text-slate-400"></i> Log Activity
                                 </button>
 
-                                <!-- Right: Start Workout Cockpit (Primary) -->
+                                <!-- Right: Restart (only when in-progress) + Start/Resume Workout Cockpit -->
                                 ${hasActivities ? `
-                                <button onclick="startWorkoutCockpit('${nextStep.id}', 0)" class="flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
-                                    <i class="fa-solid fa-play text-xs text-indigo-200"></i> Start Workout
-                                </button>
+                                <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+                                    <button id="workout-list-restart-btn-${nextStep.id}" onclick="restartCockpitSession('${nextStep.id}')" class="hidden h-[46px] w-[46px] shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700/80 rounded-2xl items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm" title="Restart workout progress">
+                                        <i class="fa-solid fa-rotate-left text-xs"></i>
+                                    </button>
+                                    <button id="workout-list-start-btn-${nextStep.id}" onclick="startWorkoutCockpit('${nextStep.id}')" class="flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+                                        <i class="fa-solid fa-play text-xs text-indigo-200"></i> Start Workout
+                                    </button>
+                                </div>
                                 ` : ''}
                             </div>
                         </div>
@@ -1475,6 +1480,9 @@ function toggleStepCheck(activityId, completed) {
 
     db.collection("users").doc(userId).collection("active_phase").doc(activityId).update(updatePayload).then(() => {
         console.log("Workout checklist item updated successfully.");
+        if (completed && typeof clearCockpitProgress === 'function') {
+            clearCockpitProgress(activityId);
+        }
     }).catch(err => {
         console.error("Error writing checkmark to cloud: ", err);
     });
@@ -1642,7 +1650,11 @@ function toggleCircuitRound(btn, circuitIdStr) {
 }
 
 function openWorkoutModal(stepId) {
-    document.getElementById(`workout-modal-${stepId}`).classList.remove('hidden');
+    if (typeof syncWorkoutListProgressUI === 'function') {
+        syncWorkoutListProgressUI(stepId);
+    }
+    const modal = document.getElementById(`workout-modal-${stepId}`);
+    if (modal) modal.classList.remove('hidden');
 }
 
 async function handleWorkoutFileUpload(input, activityId) {

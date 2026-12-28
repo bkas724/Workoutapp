@@ -143,6 +143,9 @@ function submitWorkout(activityId, isBenchmark, defaultType, cbElement) {
             }).then(() => {
                 console.log("Workout metrics synced to cloud.");
                 lastUploadedWorkoutFile = null;
+                if (typeof clearCockpitProgress === 'function') {
+                    clearCockpitProgress(activityId);
+                }
                 const loggedWorkout = Array.isArray(activePhaseWorkouts) ? activePhaseWorkouts.find(w => w.id === activityId) : null;
                 if (tweakAreaVal && typeof upsertActiveIssue === 'function') {
                     upsertActiveIssue({
