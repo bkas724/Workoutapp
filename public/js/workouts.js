@@ -1176,22 +1176,30 @@ function renderNextActivityCard() {
                     
                     <!-- VIEW 1: WORKOUT LIST (CLEAN BRIEFING OVERVIEW) -->
                     <div id="workout-list-view-${nextStep.id}" class="flex flex-col h-full w-full relative overflow-hidden">
+                        <!-- 2px Top Emerald Volume Line -->
+                        <div id="workout-list-progress-bar-${nextStep.id}" class="h-0.5 bg-emerald-500 transition-all duration-300 w-0 shrink-0"></div>
+
                         <!-- Top Header Bar -->
-                        <div class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 p-4 sm:p-5 z-30 shrink-0">
-                            <div class="max-w-2xl mx-auto w-full flex items-center justify-between">
-                                <div class="flex items-center gap-3 min-w-0 flex-1 mr-3">
-                                    <div class="w-8 h-8 shrink-0 text-indigo-400 flex items-center justify-center">${iconSVG}</div>
-                                    <div class="flex flex-col min-w-0 flex-1">
-                                        <h2 class="text-base sm:text-lg font-black text-white tracking-tight truncate">${nextStep.workoutTitle}</h2>
-                                        <div class="flex items-center gap-2 text-[11px] font-bold text-slate-400 font-mono">
-                                            <span>${displayActivities.length} Movements</span>
-                                            ${isCircuit ? `<span class="text-amber-400">• ${circuitRounds} Rounds Circuit</span>` : ''}
+                        <div class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 pt-3.5 pb-3 sm:px-5 z-30 shrink-0">
+                            <div class="max-w-2xl mx-auto w-full flex flex-col gap-2.5">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                                        <div class="w-8 h-8 shrink-0 text-indigo-400 flex items-center justify-center">${iconSVG}</div>
+                                        <div class="flex flex-col min-w-0 flex-1">
+                                            <h2 class="text-base sm:text-lg font-black text-white tracking-tight truncate">${nextStep.workoutTitle}</h2>
+                                            <div class="flex items-center gap-2 text-[11px] font-bold text-slate-400 font-mono">
+                                                <span>${displayActivities.length} Movements</span>
+                                                ${isCircuit ? `<span class="text-amber-400">• ${circuitRounds} Rounds</span>` : ''}
+                                            </div>
                                         </div>
                                     </div>
+                                    <button onclick="document.getElementById('workout-modal-${nextStep.id}').classList.add('hidden')" class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800/90 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors border border-slate-700 shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-times text-sm"></i>
+                                    </button>
                                 </div>
-                                <button onclick="document.getElementById('workout-modal-${nextStep.id}').classList.add('hidden')" class="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-slate-800/90 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors border border-slate-700 shrink-0 cursor-pointer">
-                                    <i class="fa-solid fa-times text-sm"></i>
-                                </button>
+                                ${hasActivities ? `
+                                <div id="workout-list-progress-dots-${nextStep.id}" class="flex items-center justify-center gap-1.5 sm:gap-2"></div>
+                                ` : ''}
                             </div>
                         </div>
 
@@ -1227,35 +1235,35 @@ function renderNextActivityCard() {
                             </div>
                         </div>
 
-                        <!-- Docked Ergonomic Bottom Action Bar (Natural Thumb Reach) -->
-                        <div class="bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 p-3.5 sm:p-4 z-30 shrink-0 shadow-2xl">
-                            <div class="max-w-2xl mx-auto w-full flex items-center justify-between gap-3">
-                                <!-- Left: Log Activity Directly -->
-                                <button onclick="document.getElementById('workout-modal-${nextStep.id}').classList.add('hidden'); toggleGatekeeper('${nextStep.id}', true)" class="flex-1 sm:flex-initial px-4 py-3.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/80 rounded-2xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 shadow-sm">
-                                    <i class="fa-solid fa-clipboard-check text-slate-400"></i> Log Activity
+                        <!-- Docked Ergonomic Bottom Action Bar (Simple, Single-Line Thumb Reach) -->
+                        <div class="bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 px-4 py-3 z-30 shrink-0 shadow-2xl">
+                            <div class="max-w-2xl mx-auto w-full flex items-center gap-2.5">
+                                <!-- Secondary: Log Directly -->
+                                <button onclick="document.getElementById('workout-modal-${nextStep.id}').classList.add('hidden'); toggleGatekeeper('${nextStep.id}', true)" class="h-12 px-4 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0 whitespace-nowrap" title="Log workout directly">
+                                    <i class="fa-solid fa-clipboard-check text-slate-400 text-xs"></i> Log
                                 </button>
 
-                                <!-- Right: Restart (only when in-progress) + Start/Resume Workout Cockpit -->
+                                <!-- Optional: Restart Progress (only shown when in-progress) -->
                                 ${hasActivities ? `
-                                <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
-                                    <button id="workout-list-restart-btn-${nextStep.id}" onclick="restartCockpitSession('${nextStep.id}')" class="hidden h-[46px] w-[46px] shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700/80 rounded-2xl items-center justify-center transition-all cursor-pointer active:scale-95 shadow-sm" title="Restart workout progress">
-                                        <i class="fa-solid fa-rotate-left text-xs"></i>
-                                    </button>
-                                    <button id="workout-list-start-btn-${nextStep.id}" onclick="startWorkoutCockpit('${nextStep.id}')" class="flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
-                                        <i class="fa-solid fa-play text-xs text-indigo-200"></i> Start Workout
-                                    </button>
-                                </div>
+                                <button id="workout-list-restart-btn-${nextStep.id}" onclick="restartCockpitSession('${nextStep.id}')" class="hidden h-12 w-12 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 rounded-full items-center justify-center transition-all cursor-pointer active:scale-95" title="Restart workout progress">
+                                    <i class="fa-solid fa-rotate-left text-xs"></i>
+                                </button>
+
+                                <!-- Primary: Start / Resume Workout -->
+                                <button id="workout-list-start-btn-${nextStep.id}" onclick="startWorkoutCockpit('${nextStep.id}')" class="flex-1 h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+                                    <i class="fa-solid fa-play text-xs text-indigo-200"></i> Start
+                                </button>
                                 ` : ''}
                             </div>
                         </div>
                     </div>
 
-                    <!-- VIEW 2: WORKOUT COCKPIT (50/50 SPLIT EXECUTION COCKPIT) -->
-                    <div id="workout-cockpit-view-${nextStep.id}" class="hidden flex flex-col h-full w-full overflow-hidden select-none">
+                    <!-- VIEW 2: WORKOUT COCKPIT (FULL-SCREEN FOCUS STAGE + EXPANDABLE QUEUE) -->
+                    <div id="workout-cockpit-view-${nextStep.id}" class="hidden flex flex-col h-full w-full overflow-hidden select-none relative">
                         <!-- 2px Top Emerald Volume Line -->
-                        <div id="cockpit-progress-bar-${nextStep.id}" class="h-0.5 bg-emerald-500 transition-all duration-300 w-0"></div>
+                        <div id="cockpit-progress-bar-${nextStep.id}" class="h-0.5 bg-emerald-500 transition-all duration-300 w-0 shrink-0"></div>
 
-                        <!-- Cockpit Header -->
+                        <!-- Cockpit Header (Top Progress Objects Preserved) -->
                         <div class="bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-2.5 flex items-center justify-between z-30 shrink-0">
                             <button onclick="exitWorkoutCockpit('${nextStep.id}')" class="text-xs font-bold text-slate-400 hover:text-white flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer">
                                 <i class="fa-solid fa-list-ul text-[11px] text-indigo-400"></i> Overview
@@ -1266,25 +1274,32 @@ function renderNextActivityCard() {
                             </button>
                         </div>
 
-                        <!-- 50/50 Body: Top Playlist (Eye-Level) & Bottom Hero Stage (Natural Thumb Zone) -->
-                        <div class="flex-1 flex flex-col md:flex-row overflow-hidden w-full min-h-0">
-                            
-                            <!-- TOP ON MOBILE / RIGHT ON DESKTOP: SCROLLABLE PLAYLIST -->
-                            <div class="h-[44%] md:h-full md:w-[45%] md:order-2 bg-slate-950 flex flex-col overflow-hidden border-b md:border-b-0 md:border-l border-slate-800">
-                                <div class="px-3.5 py-2 border-b border-slate-800/80 bg-slate-900/40 flex items-center justify-between text-[10px] uppercase font-bold text-slate-400 tracking-wider shrink-0">
-                                    <span>Workout</span>
-                                    <span class="text-slate-500 font-normal">Tap to jump to</span>
+                        <!-- Full-Screen Focus Stage -->
+                        <div id="cockpit-hero-stage-${nextStep.id}" class="flex-1 min-h-0 bg-slate-950/90 px-5 py-3 md:p-8 flex flex-col items-center relative overflow-y-auto">
+                            <!-- Populated dynamically by renderCockpitHeroStage() -->
+                        </div>
+
+                        <!-- Quiet Bottom Up-Next / Queue Trigger Bar -->
+                        <div id="cockpit-upnext-bar-${nextStep.id}" class="shrink-0 bg-slate-900/90 backdrop-blur-md border-t border-slate-800/80 px-4 py-3 z-20">
+                            <!-- Populated dynamically by renderCockpitUpNextBar() -->
+                        </div>
+
+                        <!-- Expandable Queue Sheet Drawer (Tap any exercise to jump) -->
+                        <div id="cockpit-queue-drawer-${nextStep.id}" class="hidden fixed inset-0 z-40 flex flex-col justify-end bg-slate-950/75 backdrop-blur-xs" onclick="if(event.target === this) toggleCockpitQueueDrawer('${nextStep.id}', false)">
+                            <div class="w-full max-w-2xl mx-auto bg-slate-900 border-t border-slate-800 sm:border sm:rounded-t-3xl rounded-t-3xl shadow-2xl flex flex-col max-h-[72vh] overflow-hidden">
+                                <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+                                    <div class="flex flex-col">
+                                        <span class="text-xs font-extrabold text-white tracking-tight">Workout Queue</span>
+                                        <span class="text-[11px] text-slate-400 font-medium">Tap any movement to jump right to it</span>
+                                    </div>
+                                    <button onclick="toggleCockpitQueueDrawer('${nextStep.id}', false)" class="w-8 h-8 flex items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors border border-slate-700 text-xs cursor-pointer">
+                                        <i class="fa-solid fa-times"></i>
+                                    </button>
                                 </div>
-                                <div id="cockpit-playlist-${nextStep.id}" class="flex-1 overflow-y-auto p-3 flex flex-col gap-1.5">
+                                <div id="cockpit-playlist-${nextStep.id}" class="flex-1 overflow-y-auto p-3.5 flex flex-col gap-1.5">
                                     <!-- Populated dynamically by renderCockpitPlaylist() -->
                                 </div>
                             </div>
-
-                            <!-- BOTTOM ON MOBILE / LEFT ON DESKTOP: HERO STAGE (NATURAL THUMB ZONE) -->
-                            <div id="cockpit-hero-stage-${nextStep.id}" class="h-[56%] md:h-full md:w-[55%] md:order-1 bg-slate-900/60 p-4 md:p-6 flex flex-col justify-center items-center relative overflow-y-auto shrink-0 shadow-2xl">
-                                <!-- Populated dynamically by renderCockpitHeroStage() -->
-                            </div>
-
                         </div>
                     </div>
                 </div>

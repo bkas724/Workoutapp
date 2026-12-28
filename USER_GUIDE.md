@@ -208,11 +208,12 @@ When tapping the Up-Next Card for any scheduled session containing movements or 
    - Includes a permanently sticky top header with **`[ ▶ Start Workout ]`** and the ability to tap *any* exercise in the list to begin the interactive runner starting directly at that movement.
    - Includes a secondary **`[ Log Session Directly ]`** action at the bottom for autonomous athletes who prefer to check off the routine without timers.
 
-2. **Phase 2: Workout Modal (50/50 Execution Cockpit)**:
-   - **Top 50% (Fixed Hero Stage)**: Viewport-anchored stage displaying the active exercise, large interactive set bubbles (`[ 1 ] [ 2 ] [ 3 ]`), a clean **60-tick clock-bezel radial countdown dial** (draining clockwise from 12 o'clock at exact fractional intervals of the total duration, with total duration label and tap-to-pause), subtle form tip cues, and rounded thumb controls (`[ +15s ]`, `[ ↺ Reset ]`, `[ ✓ Done ]`).
-   - **Rest Runway Preview**: Automatically triggers a 30s rest countdown between sets, displaying the upcoming set and equipment directly beneath the timer ring (`Next: Set 2 of 3 • Dumbbells`).
-   - **Patient Transitions**: When an exercise finishes, the app smoothly advances to the next movement and waits in a "Ready" state without auto-starting holds or rushing the athlete.
-   - **Bottom 50% (Scrollable Gym Playlist)**: Displays the full session list, auto-scrolling to keep your active movement in view, and allowing 1-tap jumping to any machine if equipment is occupied.
+2. **Phase 2: Workout Modal (Full-Screen Focus Cockpit)**:
+   - **Top Progress Header**: Preserves the 2px emerald volume line and round/dot progress capsule alongside quick `Overview` and close (`×`) controls.
+   - **Full-Screen Focus Stage**: Distraction-free viewport dedicated to the active movement—large exercise title, target metric/equipment, subtle tap-to-expand form cue, large interactive set bubbles (`[ 1 ] [ 2 ] [ 3 ]`), a clean **60-tick clock-bezel radial countdown dial** (draining clockwise from 12 o'clock at exact fractional intervals of the total duration, with total duration label and tap-to-pause), and rounded thumb controls (`[ +15s ]`, `[ ↺ Reset ]`, `[ ✓ Done ]`).
+   - **Rest Runway Preview**: Automatically triggers a rest countdown between exercises and sets, displaying the upcoming movement/set and equipment directly above the dial (`Up Next: ...` / `Rest • Next: Set 2`).
+   - **Patient Transitions**: When an exercise finishes, the app smoothly transitions through rest and waits in a "Ready" state without auto-starting holds or rushing the athlete.
+   - **Expandable `Up Next` Queue Drawer**: A quiet 1-line bottom strip (`Up Next: Reverse Lunge • 3/5 ⌃`) previews the upcoming movement and slides up a clean, jumpable workout queue on tap so you can switch to any exercise at any time (e.g., if equipment is occupied).
    - **Zero-Drift Background Timing, WakeLock & Auto-Saved Progress**: Timers persist accurately across tab switches via epoch timestamps (`Date.now()`), synthesize 3-2-1 audio beeps and completion chimes, and maintain screen wake-lock throughout execution. In-progress sets, completed movements, active side, and circuit rounds auto-save to `localStorage` so closing the modal or refreshing the app lets you pick right back up via **`Resume`** (with a 1-tap `↺` restart option and automatic cleanup once the workout is logged).
 
 ### Recording Advanced Rep Splits & Structured Intervals

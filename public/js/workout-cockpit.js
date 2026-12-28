@@ -213,28 +213,23 @@ function syncWorkoutListProgressUI(stepId) {
     const restartBtn = document.getElementById(`workout-list-restart-btn-${stepId}`);
     if (startBtn) {
         if (isEntireComplete && inProgress) {
-            startBtn.innerHTML = `<i class="fa-solid fa-trophy text-xs text-emerald-200"></i> Finish &amp; Log`;
-            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(16,185,129,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+            startBtn.innerHTML = `<i class="fa-solid fa-check text-xs text-emerald-200"></i> Finish`;
+            startBtn.className = 'flex-1 h-12 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap';
         } else if (inProgress) {
-            let progressLabel = `${state.completedActivities.size}/${state.activities.length}`;
-            if (state.isCircuit && state.circuitRounds > 1) {
-                const allWorkDoneThisRd = workIndices.length > 0 && workIndices.every(i => state.completedActivities.has(i));
-                const displayRound = (allWorkDoneThisRd && state.currentCircuitRound < state.circuitRounds)
-                    ? state.currentCircuitRound + 1
-                    : state.currentCircuitRound;
-                progressLabel = `Rd ${displayRound}/${state.circuitRounds}`;
-            }
-            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Resume (${progressLabel})`;
-            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Resume`;
+            startBtn.className = 'flex-1 h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap';
         } else {
-            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Start Workout`;
-            startBtn.className = 'flex-1 sm:flex-initial min-w-[150px] sm:min-w-[180px] px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95';
+            startBtn.innerHTML = `<i class="fa-solid fa-play text-xs text-indigo-200"></i> Start`;
+            startBtn.className = 'flex-1 h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap';
         }
     }
     if (restartBtn) {
         restartBtn.classList.toggle('hidden', !inProgress);
         restartBtn.classList.toggle('flex', inProgress);
     }
+
+    // 3. Keep the Overview top progress bar & dots graphic synced with live progress
+    updateCockpitProgressBar(stepId);
 }
 
 /**
@@ -423,6 +418,7 @@ function startWorkoutCockpit(stepId, startIdx = null) {
     }
 
     // 4. Render Cockpit Components
+    toggleCockpitQueueDrawer(stepId, false);
     renderCockpitHeroStage(stepId);
     renderCockpitPlaylist(stepId);
     updateCockpitProgressBar(stepId);
@@ -435,6 +431,7 @@ function exitWorkoutCockpit(stepId) {
     if (window.workoutTimer) {
         window.workoutTimer.stop();
     }
+    toggleCockpitQueueDrawer(stepId, false);
     const state = window.workoutCockpitState[stepId];
     if (state) {
         state.isTransitioning = false;
@@ -450,6 +447,136 @@ function exitWorkoutCockpit(stepId) {
     if (listView) {
         listView.classList.remove('hidden');
     }
+}
+
+/**
+ * Open or close the slide-up Workout Queue Drawer (allows jumping to any exercise)
+ */
+function toggleCockpitQueueDrawer(stepId, forceOpen = null) {
+    const drawer = document.getElementById(`cockpit-queue-drawer-${stepId}`);
+    if (!drawer) return;
+
+    const shouldOpen = forceOpen === null ? drawer.classList.contains('hidden') : !!forceOpen;
+    if (shouldOpen) {
+        renderCockpitPlaylist(stepId);
+        drawer.classList.remove('hidden');
+        drawer.classList.add('flex');
+        const state = window.workoutCockpitState[stepId];
+        const container = document.getElementById(`cockpit-playlist-${stepId}`);
+        if (state && container) {
+            setTimeout(() => {
+                const activeItem = document.getElementById(`cockpit-item-${stepId}-${state.activeIdx}`);
+                if (activeItem) {
+                    container.scrollTo({
+                        top: Math.max(0, activeItem.offsetTop - container.offsetTop - 16),
+                        behavior: 'smooth'
+                    });
+                }
+            }, 30);
+        }
+    } else {
+        drawer.classList.add('hidden');
+        drawer.classList.remove('flex');
+    }
+}
+
+/**
+ * Determine the next upcoming exercise for the quiet bottom Up-Next bar
+ */
+function getNextUpcomingActivity(state) {
+    if (!state || !Array.isArray(state.activities) || state.activities.length === 0) return null;
+    const activeIdx = state.activeIdx;
+    const prepIndices = getPrepActivityIndices(state);
+    const workIndices = getWorkActivityIndices(state);
+    const coolIndices = getCoolActivityIndices(state);
+
+    const pickNext = (indices) => {
+        const after = indices.find(i => i > activeIdx && !state.completedActivities.has(i));
+        if (after !== undefined) return after;
+        const anyOther = indices.find(i => i !== activeIdx && !state.completedActivities.has(i));
+        return anyOther !== undefined ? anyOther : null;
+    };
+
+    if (!state.isCircuit || state.circuitRounds <= 1) {
+        const allIndices = state.activities.map((_, i) => i);
+        const nextIdx = pickNext(allIndices);
+        return nextIdx !== null ? { idx: nextIdx, name: state.activities[nextIdx].name } : null;
+    }
+
+    if (prepIndices.includes(activeIdx)) {
+        const nextPrep = pickNext(prepIndices);
+        if (nextPrep !== null) return { idx: nextPrep, name: state.activities[nextPrep].name };
+        if (workIndices.length > 0) return { idx: workIndices[0], name: state.activities[workIndices[0]].name };
+        return null;
+    }
+
+    if (workIndices.includes(activeIdx)) {
+        const nextWork = pickNext(workIndices);
+        if (nextWork !== null) return { idx: nextWork, name: state.activities[nextWork].name };
+        if (state.currentCircuitRound < state.circuitRounds && workIndices.length > 0) {
+            return { idx: workIndices[0], name: `Round ${state.currentCircuitRound + 1}: ${state.activities[workIndices[0]].name}` };
+        }
+        const nextCool = coolIndices.find(i => !state.completedActivities.has(i));
+        return nextCool !== undefined ? { idx: nextCool, name: state.activities[nextCool].name } : null;
+    }
+
+    if (coolIndices.includes(activeIdx)) {
+        const nextCool = pickNext(coolIndices);
+        return nextCool !== null ? { idx: nextCool, name: state.activities[nextCool].name } : null;
+    }
+
+    return null;
+}
+
+/**
+ * Render the quiet bottom Up-Next / Queue trigger strip
+ */
+function renderCockpitUpNextBar(stepId) {
+    const state = window.workoutCockpitState[stepId];
+    const bar = document.getElementById(`cockpit-upnext-bar-${stepId}`);
+    if (!state || !bar) return;
+
+    const prepIndices = getPrepActivityIndices(state);
+    const workIndices = getWorkActivityIndices(state);
+    const coolIndices = getCoolActivityIndices(state);
+    const isEntireComplete =
+        prepIndices.every(i => state.completedActivities.has(i)) &&
+        workIndices.every(i => state.completedActivities.has(i)) &&
+        coolIndices.every(i => state.completedActivities.has(i)) &&
+        (!state.isCircuit || state.currentCircuitRound >= state.circuitRounds);
+
+    if (isEntireComplete) {
+        bar.classList.add('hidden');
+        return;
+    }
+    bar.classList.remove('hidden');
+
+    const totalCount = state.activities.length;
+    const currentPos = Math.min(totalCount, (state.activeIdx || 0) + 1);
+    const upcoming = getNextUpcomingActivity(state);
+
+    let eyebrow = 'Up Next';
+    let title = upcoming ? upcoming.name : 'Final Movement';
+    if (state.isTransitioning) {
+        eyebrow = 'Workout Queue';
+        title = 'Jump to any exercise';
+    } else if (!upcoming) {
+        eyebrow = 'Final Movement';
+        title = 'View full workout queue';
+    }
+
+    bar.innerHTML = `
+        <button type="button" onclick="toggleCockpitQueueDrawer('${stepId}', true)" class="w-full max-w-lg mx-auto flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl bg-slate-950/70 hover:bg-slate-800/70 border border-slate-800/80 transition-all cursor-pointer active:scale-99 group">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-400 shrink-0">${eyebrow}</span>
+                <span class="text-xs sm:text-sm font-bold text-slate-200 group-hover:text-white truncate">${title}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 text-[11px] font-bold text-slate-400 group-hover:text-slate-200">
+                <span class="font-mono">${currentPos}/${totalCount}</span>
+                <i class="fa-solid fa-chevron-up text-[10px] text-slate-500 group-hover:text-indigo-400 transition-colors"></i>
+            </div>
+        </button>
+    `;
 }
 
 /**
@@ -479,14 +606,17 @@ function updateCockpitProgressBar(stepId) {
     const pct = totalExpectedVolume > 0 ? (completedVolume / totalExpectedVolume) * 100 : 0;
     const bar = document.getElementById(`cockpit-progress-bar-${stepId}`);
     if (bar) bar.style.width = `${pct}%`;
+    const listBar = document.getElementById(`workout-list-progress-bar-${stepId}`);
+    if (listBar) listBar.style.width = `${pct}%`;
 
-    // Visual Dot Groupings in Header
+    // Visual Dot Groupings in Header (synced across both Cockpit and Overview landing page)
     const dotsContainer = document.getElementById(`cockpit-progress-dots-${stepId}`);
-    if (!dotsContainer || state.activities.length === 0) return;
+    const listDotsContainer = document.getElementById(`workout-list-progress-dots-${stepId}`);
+    if ((!dotsContainer && !listDotsContainer) || state.activities.length === 0) return;
 
+    let dotsMarkup = '';
     if (state.isCircuit && state.circuitRounds > 1) {
         // CIRCUIT ACCORDION: Focus dots on the work activities for each round
-        let html = '';
         const isAllWorkDone = workIndices.every(idx => state.completedActivities.has(idx));
         const isAllWorkoutDone = isAllWorkDone && state.currentCircuitRound >= state.circuitRounds && coolIndices.every(idx => state.completedActivities.has(idx));
 
@@ -497,7 +627,7 @@ function updateCockpitProgressBar(stepId) {
 
             if (isPastRound || (isCurrentRoundCompleted && isAllWorkoutDone)) {
                 // COMPACT COMPLETED ROUND BADGE (Green Checkmark)
-                html += `
+                dotsMarkup += `
                     <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-950/60 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.25)] shrink-0 transition-all duration-300" title="Round ${r} Complete">
                         <i class="fa-solid fa-check text-[10px] sm:text-xs"></i>
                     </div>
@@ -516,21 +646,20 @@ function updateCockpitProgressBar(stepId) {
                     return `<span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full transition-all duration-300 ${dotClass}"></span>`;
                 }).join('');
 
-                html += `
+                dotsMarkup += `
                     <div class="bg-slate-900/95 border border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/30 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 transition-all duration-300 shrink-0" title="Active Round ${r}">
                         ${dotsHtml}
                     </div>
                 `;
             } else {
                 // COMPACT UPCOMING ROUND BADGE (Muted Number)
-                html += `
+                dotsMarkup += `
                     <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border border-slate-800 flex items-center justify-center text-slate-500 font-bold text-[10px] sm:text-xs shrink-0 transition-all duration-300 opacity-60" title="Upcoming Round ${r}">
                         ${r}
                     </div>
                 `;
             }
         }
-        dotsContainer.innerHTML = html;
     } else {
         // LINEAR / SET-BASED: Single sleek capsule containing 1 dot per movement
         const dotsHtml = state.activities.map((act, idx) => {
@@ -543,12 +672,15 @@ function updateCockpitProgressBar(stepId) {
             return `<span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all duration-300 ${dotClass}" title="${act.name}"></span>`;
         }).join('');
 
-        dotsContainer.innerHTML = `
+        dotsMarkup = `
             <div class="bg-slate-900/90 border border-slate-800/90 px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 shadow-inner">
                 ${dotsHtml}
             </div>
         `;
     }
+
+    if (dotsContainer) dotsContainer.innerHTML = dotsMarkup;
+    if (listDotsContainer) listDotsContainer.innerHTML = dotsMarkup;
 }
 
 /**
@@ -562,6 +694,7 @@ function jumpToCockpitExercise(stepId, targetIdx) {
         window.workoutTimer.stop();
     }
 
+    toggleCockpitQueueDrawer(stepId, false);
     state.isTransitioning = false;
     state.activeIdx = targetIdx;
     saveCockpitProgress(stepId);
@@ -609,6 +742,7 @@ function renderCockpitHeroStage(stepId) {
 
     if (isEntireWorkoutComplete) {
         updateCockpitProgressBar(stepId);
+        renderCockpitUpNextBar(stepId);
 
         const funnyQuotes = [
             "See? That wasn't so bad, was it?",
@@ -649,44 +783,46 @@ function renderCockpitHeroStage(stepId) {
     const act = state.activities[state.activeIdx];
     if (!act) return;
 
+    // Context Eyebrow (e.g. "Round 2 of 3 • 2 of 5" or "Exercise 2 of 5")
+    const totalActs = state.activities.length;
+    const currentNum = Math.min(totalActs, (state.activeIdx || 0) + 1);
+    const contextEyebrow = (state.isCircuit && state.circuitRounds > 1)
+        ? `Round ${state.currentCircuitRound} of ${state.circuitRounds} • ${currentNum} of ${totalActs}`
+        : `Exercise ${currentNum} of ${totalActs}`;
+
     // Target metric formatting
     const targetDisplay = (typeof formatTargetDisplay === 'function')
         ? formatTargetDisplay(act, { includeSets: !state.isCircuit, isCircuit: state.isCircuit, short: false })
         : (act.repsDistanceTime || '1 set');
 
-    const eqStr = (act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None')
-        ? ` • <span class="text-slate-200 font-semibold">${act.equipmentRequired}</span>` : '';
+    const hasEquipment = act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None';
+    const eqPillHtml = hasEquipment
+        ? `<span class="inline-flex items-center px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs sm:text-sm font-bold text-slate-300 tracking-tight">${act.equipmentRequired}</span>`
+        : '';
 
     const cueText = act.coachingCue || act.description || '';
 
-    // Build Interaction Area HTML
-    let interactionHtml = '';
+    // Build Center Interactive Area & Conforming Bottom Thumb-Zone Action Dock
+    let centerExtraHtml = '';
+    let bottomDockHtml = '';
 
     if (act.targetType === 'seconds' && act.targetValue) {
-        // TIMED HOLD (e.g. Plank, Wall Sit)
+        // TIMED HOLD (e.g. Plank, Wall Sit) — keeps the Start -> Tick Dial jump
         const isPerSide = !!act.isPerSide || (act.repsDistanceTime && act.repsDistanceTime.toLowerCase().includes('side'));
         const currentSide = state.sideState[state.activeIdx] || 1;
+        const sideToRun = (isPerSide && currentSide === 2) ? 2 : 1;
+        const btnLabel = isPerSide
+            ? `Start Side ${sideToRun} (${act.targetValue}s)`
+            : `Start Hold (${act.targetValue}s)`;
 
-        if (isPerSide && currentSide === 2) {
-            interactionHtml = `
-                <div class="flex flex-col items-center gap-4 my-2 w-full">
-                    <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, true, 2)" style="font-size: clamp(1.1rem, min(2.5vw, 2.8vh), 1.65rem); padding: clamp(0.85rem, 1.8vh, 1.35rem) clamp(2rem, 3.5vw, 3.5rem);" class="w-full sm:w-auto rounded-3xl border-2 border-indigo-500 bg-indigo-600 hover:bg-indigo-500 text-white font-black flex items-center justify-center gap-3.5 transition-all shadow-[0_0_30px_rgba(99,102,241,0.5)] active:scale-95 cursor-pointer">
-                        <i class="fa-solid fa-play text-indigo-200 text-base sm:text-lg"></i> Start Side 2 (${act.targetValue}s)
-                    </button>
-                    <div id="cockpit-hold-timer-${stepId}" class="hidden flex-col items-center w-full"></div>
-                </div>
-            `;
-        } else {
-            const btnLabel = isPerSide ? `Start Side 1 (${act.targetValue}s)` : `Start Hold (${act.targetValue}s)`;
-            interactionHtml = `
-                <div class="flex flex-col items-center gap-4 my-2 w-full">
-                    <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, ${isPerSide}, 1)" style="font-size: clamp(1.1rem, min(2.5vw, 2.8vh), 1.65rem); padding: clamp(0.85rem, 1.8vh, 1.35rem) clamp(2rem, 3.5vw, 3.5rem);" class="w-full sm:w-auto rounded-3xl border-2 border-indigo-500 bg-indigo-600 hover:bg-indigo-500 text-white font-black flex items-center justify-center gap-3.5 transition-all shadow-[0_0_30px_rgba(99,102,241,0.5)] active:scale-95 cursor-pointer">
-                        <i class="fa-solid fa-play text-indigo-200 text-base sm:text-lg"></i> ${btnLabel}
-                    </button>
-                    <div id="cockpit-hold-timer-${stepId}" class="hidden flex-col items-center w-full"></div>
-                </div>
-            `;
-        }
+        centerExtraHtml = `<div id="cockpit-hold-timer-${stepId}" class="hidden flex-col items-center justify-center w-full mt-2"></div>`;
+        bottomDockHtml = `
+            <div id="cockpit-hold-dock-${stepId}" class="w-full">
+                <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, ${isPerSide}, ${sideToRun})" class="w-full h-14 px-6 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-2.5 transition-all shadow-[0_0_24px_rgba(99,102,241,0.4)] active:scale-95 cursor-pointer whitespace-nowrap">
+                    <i class="fa-solid fa-play text-indigo-200 text-sm"></i> ${btnLabel}
+                </button>
+            </div>
+        `;
     } else if (act.sets && act.sets > 1 && !state.isCircuit) {
         // MULTI-SET STRENGTH MOVEMENT (Straight Sets Only)
         if (!state.completedSets[state.activeIdx]) {
@@ -694,62 +830,76 @@ function renderCockpitHeroStage(stepId) {
         }
         const doneSets = state.completedSets[state.activeIdx];
 
-        interactionHtml = `
-            <div class="flex flex-col items-center gap-3 sm:gap-4 my-2 w-full max-w-xl">
-                <div class="flex items-center justify-center gap-3 sm:gap-4 md:gap-5 py-2">
+        centerExtraHtml = `
+            <div class="flex flex-col items-center gap-4 mt-3 w-full">
+                <div class="flex items-center justify-center gap-3.5 sm:gap-5 py-1">
                     ${Array.from({ length: act.sets }).map((_, s) => {
                         const isDone = doneSets.has(s);
                         const isNextTarget = !isDone && (s === 0 || doneSets.has(s - 1));
-                        const activeBorder = isNextTarget ? 'border-indigo-400 shadow-[0_0_25px_rgba(99,102,241,0.65)] scale-110 ring-4 ring-indigo-500/25' : 'border-slate-700';
-                        const bgClass = isDone ? 'bg-teal-500 border-teal-500 text-white shadow-[0_0_20px_rgba(20,184,166,0.45)]' : 'bg-slate-800/90 text-slate-300 hover:border-teal-400/50';
+                        const activeBorder = isNextTarget ? 'border-indigo-400 shadow-[0_0_24px_rgba(99,102,241,0.55)] scale-105 ring-4 ring-indigo-500/20' : 'border-slate-700';
+                        const bgClass = isDone ? 'bg-teal-500 border-teal-500 text-white shadow-[0_0_18px_rgba(20,184,166,0.4)]' : 'bg-slate-900 text-slate-300 hover:border-teal-400/50';
 
                         return `
-                            <button onclick="handleCockpitSetClick('${stepId}', ${state.activeIdx}, ${s})" style="width: clamp(48px, min(10vw, 8.5vh), 80px); height: clamp(48px, min(10vw, 8.5vh), 80px); font-size: clamp(1rem, min(2.5vw, 2.5vh), 1.6rem);" class="rounded-2xl sm:rounded-3xl border-2 sm:border-3 ${activeBorder} ${bgClass} flex items-center justify-center font-black transition-all active:scale-95 cursor-pointer shrink-0" title="Set ${s + 1}">
+                            <button onclick="handleCockpitSetClick('${stepId}', ${state.activeIdx}, ${s})" style="width: clamp(56px, min(14vw, 9vh), 80px); height: clamp(56px, min(14vw, 9vh), 80px); font-size: clamp(1.15rem, min(3vw, 2.6vh), 1.65rem);" class="rounded-2xl sm:rounded-3xl border-2 ${activeBorder} ${bgClass} flex items-center justify-center font-black transition-all active:scale-95 cursor-pointer shrink-0" title="Set ${s + 1}">
                                 ${isDone ? '<i class="fa-solid fa-check"></i>' : s + 1}
                             </button>
                         `;
                     }).join('')}
                 </div>
-                <div id="cockpit-rest-box-${stepId}" class="hidden flex-col items-center gap-3 w-full animate-fade-in"></div>
+                <div id="cockpit-rest-box-${stepId}" class="hidden flex-col items-center gap-2 w-full animate-fade-in"></div>
+            </div>
+        `;
+        bottomDockHtml = `
+            <div id="cockpit-rest-dock-${stepId}" class="w-full flex items-center justify-center min-h-[56px]">
+                <span class="text-xs sm:text-sm font-semibold text-slate-500">Tap each set bubble as you complete it</span>
             </div>
         `;
     } else {
         // SINGLE-SET REPS / CIRCUIT MOVEMENT
         const isDone = state.completedActivities.has(state.activeIdx);
-        interactionHtml = `
-            <div class="flex items-center justify-center my-2 w-full">
-                <button onclick="handleCockpitSingleComplete('${stepId}', ${state.activeIdx})" style="font-size: clamp(1.1rem, min(2.5vw, 2.8vh), 1.65rem); padding: clamp(0.85rem, 1.8vh, 1.35rem) clamp(2rem, 3.5vw, 3.5rem);" class="w-full sm:w-auto rounded-3xl ${isDone ? 'bg-teal-500 text-white shadow-[0_0_30px_rgba(20,184,166,0.45)]' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_30px_rgba(99,102,241,0.5)]'} font-black transition-all flex items-center justify-center gap-3 cursor-pointer active:scale-95">
-                    <i class="fa-solid fa-check text-base sm:text-lg"></i> ${isDone ? 'Exercise Done (Tap to Redo)' : 'Mark Exercise Complete'}
-                </button>
-            </div>
+        bottomDockHtml = `
+            <button onclick="handleCockpitSingleComplete('${stepId}', ${state.activeIdx})" class="w-full h-14 px-6 rounded-full ${isDone ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-[0_0_24px_rgba(20,184,166,0.35)]' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_24px_rgba(99,102,241,0.4)]'} font-extrabold text-base sm:text-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer active:scale-95 whitespace-nowrap">
+                <i class="fa-solid fa-check text-base"></i> ${isDone ? 'Done (Tap to Redo)' : 'Done'}
+            </button>
         `;
     }
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center text-center max-w-2xl w-full my-auto animate-fade-in py-3 gap-2.5">
-            <!-- Exercise Name -->
-            <h2 style="font-size: clamp(1.4rem, min(4.2vw, 4.2vh), 3.25rem); line-height: 1.15;" class="font-black text-white tracking-tight">
-                ${act.name}
-            </h2>
+        <div class="min-h-full w-full max-w-md mx-auto flex flex-col justify-between py-3 sm:py-5 gap-5 animate-fade-in">
+            <!-- Upper / Center Hero Focus Content -->
+            <div class="flex-1 flex flex-col items-center justify-center text-center gap-3 sm:gap-4">
+                <span class="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-slate-400/90">
+                    ${contextEyebrow}
+                </span>
 
-            <!-- Metric & Equipment -->
-            <div style="font-size: clamp(0.9rem, min(2vw, 2.2vh), 1.5rem);" class="font-extrabold text-indigo-300 mt-0.5 flex items-center justify-center gap-2 flex-wrap">
-                <span>${targetDisplay}</span>
-                ${eqStr}
+                <h2 style="font-size: clamp(2.15rem, min(8.5vw, 5.2vh), 3.6rem); line-height: 1.08;" class="font-black text-white tracking-tight">
+                    ${act.name}
+                </h2>
+
+                <div class="flex flex-col items-center gap-2 mt-0.5">
+                    <span style="font-size: clamp(1.25rem, min(4.5vw, 2.9vh), 1.85rem);" class="font-extrabold text-indigo-300 leading-tight">
+                        ${targetDisplay}
+                    </span>
+                    ${eqPillHtml}
+                </div>
+
+                ${cueText ? `
+                <button type="button" onclick="this.querySelector('.cockpit-cue-text').classList.toggle('line-clamp-3')" class="mt-2 px-3 py-1.5 rounded-xl hover:bg-slate-800/40 text-sm sm:text-base text-slate-300/90 flex items-start justify-center gap-2 max-w-sm transition-colors cursor-pointer" title="Tap to expand or collapse tip">
+                    <i class="fa-regular fa-lightbulb text-amber-400/85 text-sm shrink-0 mt-1"></i>
+                    <span class="cockpit-cue-text line-clamp-3 leading-relaxed font-medium text-left">${cueText}</span>
+                </button>
+                ` : ''}
+
+                ${centerExtraHtml}
             </div>
 
-            <!-- Subtle Form Tip (Tap to expand if long) -->
-            ${cueText ? `
-            <button type="button" onclick="this.querySelector('.cockpit-cue-text').classList.toggle('line-clamp-2')" class="my-0.5 px-2.5 py-1 rounded-lg hover:bg-slate-800/40 text-xs sm:text-sm text-slate-400 flex items-start justify-center gap-1.5 max-w-md transition-colors cursor-pointer" title="Tap to expand or collapse tip">
-                <i class="fa-regular fa-lightbulb text-amber-400/80 text-[11px] shrink-0 mt-0.5"></i>
-                <span class="cockpit-cue-text line-clamp-2 leading-snug font-medium text-left">${cueText}</span>
-            </button>
-            ` : ''}
-
-            <!-- Primary Interactive Stage -->
-            ${interactionHtml}
+            <!-- Conforming Bottom Thumb-Zone Action Dock -->
+            <div class="w-full shrink-0 pt-2">
+                ${bottomDockHtml}
+            </div>
         </div>
     `;
+    renderCockpitUpNextBar(stepId);
 }
 
 /**
@@ -980,9 +1130,9 @@ function renderCockpitTickDialHtml(dialId, durationSec, accent = 'indigo', sizeC
                 </g>
             </svg>
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4">
-                <span id="${dialId}-total" class="text-[10px] sm:text-[11px] font-semibold text-slate-400/90 tracking-wide leading-none mb-1">${totalLabel}</span>
-                <span id="${dialId}-text" style="font-size: clamp(1.85rem, min(5.5vw, 4.2vh), 2.75rem); font-variant-numeric: tabular-nums;" class="font-extrabold ${theme.textClass} tracking-tight leading-none">${formattedInitial}</span>
-                <span id="${dialId}-status" class="mt-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${theme.iconClass} opacity-80 group-hover:opacity-100 transition-opacity">
+                <span id="${dialId}-total" class="text-[11px] sm:text-xs font-semibold text-slate-400/90 tracking-wide leading-none mb-1.5">${totalLabel}</span>
+                <span id="${dialId}-text" style="font-size: clamp(2.15rem, min(7vw, 5vh), 3.25rem); font-variant-numeric: tabular-nums;" class="font-extrabold ${theme.textClass} tracking-tight leading-none">${formattedInitial}</span>
+                <span id="${dialId}-status" class="mt-2 flex items-center gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${theme.iconClass} opacity-80 group-hover:opacity-100 transition-opacity">
                     <i id="${dialId}-icon" class="fa-solid fa-pause text-[10px]"></i>
                 </span>
             </div>
@@ -1064,29 +1214,32 @@ function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, bad
         ? ` • ${nextAct.equipmentRequired}` : '';
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center text-center px-3 py-2 sm:p-4 animate-fade-in w-full my-auto gap-3 sm:gap-4 max-w-md mx-auto">
-            <!-- Prominent UP NEXT Preview Card (Top Eye-Scan Zone) -->
-            <div class="w-full bg-slate-950/75 border border-slate-800/90 rounded-2xl px-4 py-3 shadow-md flex flex-col items-center gap-0.5">
-                <span class="text-[10px] sm:text-xs font-bold text-indigo-400 uppercase tracking-widest">Up Next</span>
-                <h3 style="font-size: clamp(1.2rem, min(3.6vw, 3.3vh), 1.85rem);" class="font-black text-white tracking-tight leading-tight">
-                    ${nextAct ? nextAct.name : nextName}
-                </h3>
-                ${(nextTargetDisplay || nextEq) ? `
-                <span class="text-xs sm:text-sm text-slate-400 font-semibold mt-0.5">
-                    ${nextTargetDisplay}${nextEq}
-                </span>` : ''}
+        <div class="min-h-full w-full max-w-md mx-auto flex flex-col justify-between py-3 sm:py-5 gap-5 animate-fade-in">
+            <!-- Upper / Center Rest Content -->
+            <div class="flex-1 flex flex-col items-center justify-center text-center gap-6 sm:gap-7">
+                <!-- Prominent UP NEXT Preview Card -->
+                <div class="w-full bg-slate-900/75 border border-slate-800 rounded-2xl px-5 py-4 shadow-md flex flex-col items-center gap-1">
+                    <span class="text-[11px] font-bold text-indigo-400 uppercase tracking-widest">Up Next</span>
+                    <h3 style="font-size: clamp(1.45rem, min(5.2vw, 3.6vh), 2.15rem);" class="font-black text-white tracking-tight leading-tight">
+                        ${nextAct ? nextAct.name : nextName}
+                    </h3>
+                    ${(nextTargetDisplay || nextEq) ? `
+                    <span class="text-sm sm:text-base text-slate-300 font-semibold mt-0.5">
+                        ${nextTargetDisplay}${nextEq}
+                    </span>` : ''}
+                </div>
+
+                <!-- Large Central 60-Tick Countdown Dial (Tap to Play/Pause) -->
+                ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(178px, min(48vw, 29vh), 224px)', stepId)}
             </div>
 
-            <!-- Central Radial Tick Countdown Dial (Tap to Play/Pause) -->
-            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(136px, min(32vw, 22vh), 172px)', stepId)}
-
-            <!-- Action Controls (Clean, Non-Wrapping Thumb Zone) -->
-            <div class="flex items-center justify-center gap-3 w-full">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-12 px-5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
+            <!-- Conforming Bottom Thumb-Zone Action Dock -->
+            <div class="w-full shrink-0 pt-2 flex items-center gap-3">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-6 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
                     +15s
                 </button>
-                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" class="h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
-                    <i class="fa-solid fa-play text-xs"></i> Start Now
+                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" class="flex-1 h-14 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_24px_rgba(99,102,241,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-play text-sm"></i> Start Now
                 </button>
             </div>
         </div>
@@ -1143,29 +1296,32 @@ function renderCockpitRoundRecovery(stepId) {
     const roundRestDuration = getDeterministicRoundRestSeconds(state);
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center text-center px-3 py-2 sm:p-4 animate-fade-in w-full my-auto gap-3 sm:gap-3.5 max-w-md mx-auto">
-            <!-- Prominent UP NEXT Preview Card -->
-            <div class="w-full bg-slate-950/75 border border-amber-500/25 rounded-2xl px-4 py-3 shadow-md flex flex-col items-center gap-0.5">
-                <span class="text-[10px] sm:text-xs font-bold text-amber-400 uppercase tracking-widest">Round ${state.currentCircuitRound} Done • Up Next</span>
-                <h3 style="font-size: clamp(1.2rem, min(3.6vw, 3.3vh), 1.85rem);" class="font-black text-white tracking-tight leading-tight">
-                    Round ${state.currentCircuitRound + 1}: ${nextActName}
-                </h3>
-                ${(nextTargetDisplay || nextEq) ? `
-                <span class="text-xs sm:text-sm text-slate-400 font-semibold mt-0.5">
-                    ${nextTargetDisplay}${nextEq}
-                </span>` : ''}
+        <div class="min-h-full w-full max-w-md mx-auto flex flex-col justify-between py-3 sm:py-5 gap-5 animate-fade-in">
+            <!-- Upper / Center Round Recovery Content -->
+            <div class="flex-1 flex flex-col items-center justify-center text-center gap-6 sm:gap-7">
+                <!-- Prominent UP NEXT Preview Card -->
+                <div class="w-full bg-slate-900/75 border border-amber-500/25 rounded-2xl px-5 py-4 shadow-md flex flex-col items-center gap-1">
+                    <span class="text-[11px] font-bold text-amber-400 uppercase tracking-widest">Round ${state.currentCircuitRound} Done • Up Next</span>
+                    <h3 style="font-size: clamp(1.45rem, min(5.2vw, 3.6vh), 2.15rem);" class="font-black text-white tracking-tight leading-tight">
+                        Round ${state.currentCircuitRound + 1}: ${nextActName}
+                    </h3>
+                    ${(nextTargetDisplay || nextEq) ? `
+                    <span class="text-sm sm:text-base text-slate-300 font-semibold mt-0.5">
+                        ${nextTargetDisplay}${nextEq}
+                    </span>` : ''}
+                </div>
+
+                <!-- Large Central 60-Tick Countdown Dial (Tap to Play/Pause) -->
+                ${renderCockpitTickDialHtml(dialId, roundRestDuration, 'amber', 'clamp(178px, min(48vw, 29vh), 224px)', stepId)}
             </div>
 
-            <!-- Central Radial Tick Countdown Dial (Tap to Play/Pause) -->
-            ${renderCockpitTickDialHtml(dialId, roundRestDuration, 'amber', 'clamp(136px, min(32vw, 22vh), 172px)', stepId)}
-
-            <!-- Controls (Clean, Non-Wrapping Thumb Zone) -->
-            <div class="flex items-center justify-center gap-3 w-full">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-12 px-5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
+            <!-- Conforming Bottom Thumb-Zone Action Dock -->
+            <div class="w-full shrink-0 pt-2 flex items-center gap-3">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-6 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
                     +15s
                 </button>
-                <button onclick="advanceCircuitRound('${stepId}')" class="h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
-                    <i class="fa-solid fa-play text-xs"></i> Start Round ${state.currentCircuitRound + 1}
+                <button onclick="advanceCircuitRound('${stepId}')" class="flex-1 h-14 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_24px_rgba(99,102,241,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-play text-sm"></i> Start Round ${state.currentCircuitRound + 1}
                 </button>
             </div>
         </div>
@@ -1239,35 +1395,33 @@ function startCockpitRestTimer(stepId, actIdx, currentSetIdx, durationSec) {
     const dialId = `cockpit-rest-dial-${stepId}`;
 
     restBox.innerHTML = `
-        <div class="flex flex-col items-center gap-2.5 w-full max-w-sm pt-1">
+        <div class="flex flex-col items-center gap-3 w-full pt-1">
             <!-- Subtle Runway Label -->
-            <span class="text-[11px] sm:text-xs font-bold text-indigo-300/90 uppercase tracking-wider">
+            <span class="text-xs font-bold text-indigo-300/90 uppercase tracking-wider">
                 Rest • Next: Set ${nextSetNum}${eqLabel}
             </span>
-
-            <!-- Clean 3-Column Balanced Layout: [+15s / Reset] [Radial Tick Dial] [Done] -->
-            <div class="flex items-center justify-center gap-5 sm:gap-7 w-full">
-                <div class="flex flex-col items-center gap-2.5 shrink-0">
-                    <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-12 h-12 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
-                        +15s
-                    </button>
-                    <button onclick="event.stopPropagation(); startCockpitRestTimer('${stepId}', ${actIdx}, ${currentSetIdx}, ${durationSec});" class="w-12 h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Restart Rest Timer">
-                        <i class="fa-solid fa-rotate-left text-xs"></i>
-                    </button>
-                </div>
-
-                ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(132px, min(32vw, 21vh), 166px)', stepId)}
-
-                <div class="flex items-center justify-center shrink-0">
-                    <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 bg-emerald-600/95 hover:bg-emerald-500 text-white rounded-full font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Done / Next Set">
-                        <i class="fa-solid fa-check text-lg sm:text-xl"></i>
-                    </button>
-                </div>
-            </div>
+            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(158px, min(42vw, 24vh), 196px)', stepId)}
         </div>
     `;
     restBox.classList.remove('hidden');
     restBox.classList.add('flex');
+
+    const restDock = document.getElementById(`cockpit-rest-dock-${stepId}`);
+    if (restDock) {
+        restDock.innerHTML = `
+            <div class="flex items-center gap-2.5 w-full">
+                <button onclick="event.stopPropagation(); startCockpitRestTimer('${stepId}', ${actIdx}, ${currentSetIdx}, ${durationSec});" class="h-14 w-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Restart Rest Timer">
+                    <i class="fa-solid fa-rotate-left text-sm"></i>
+                </button>
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-5 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap" title="Add 15 Seconds">
+                    +15s
+                </button>
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="flex-1 h-14 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer whitespace-nowrap" title="Done / Next Set">
+                    <i class="fa-solid fa-check text-base"></i> Next Set
+                </button>
+            </div>
+        `;
+    }
 
     window.workoutTimer.start(durationSec,
         (remainingSec, fraction, totalSec) => {
@@ -1286,36 +1440,35 @@ function startCockpitTimedHold(stepId, actIdx, durationSec, isPerSide, sideNum) 
     const state = window.workoutCockpitState[stepId];
     if (!state || !window.workoutTimer) return;
 
-    const startBtn = document.getElementById(`cockpit-start-hold-btn-${stepId}`);
-    if (startBtn) startBtn.classList.add('hidden');
-
     const timerBox = document.getElementById(`cockpit-hold-timer-${stepId}`);
     if (!timerBox) return;
 
     const dialId = `cockpit-hold-dial-${stepId}`;
 
     timerBox.innerHTML = `
-        <div class="flex items-center justify-center gap-5 sm:gap-7 w-full max-w-sm py-1">
-            <div class="flex flex-col items-center gap-2.5 shrink-0">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-12 h-12 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
-                    +15s
-                </button>
-                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="w-12 h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Reset Timer">
-                    <i class="fa-solid fa-rotate-left text-xs"></i>
-                </button>
-            </div>
-
-            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(136px, min(33vw, 22vh), 172px)', stepId)}
-
-            <div class="flex items-center justify-center shrink-0">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 bg-emerald-600/95 hover:bg-emerald-500 text-white rounded-full font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Complete / Next">
-                    <i class="fa-solid fa-check text-lg sm:text-xl"></i>
-                </button>
-            </div>
+        <div class="flex flex-col items-center justify-center py-2">
+            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(174px, min(46vw, 27vh), 218px)', stepId)}
         </div>
     `;
     timerBox.classList.remove('hidden');
     timerBox.classList.add('flex');
+
+    const holdDock = document.getElementById(`cockpit-hold-dock-${stepId}`);
+    if (holdDock) {
+        holdDock.innerHTML = `
+            <div class="flex items-center gap-2.5 w-full">
+                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="h-14 w-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Reset Timer">
+                    <i class="fa-solid fa-rotate-left text-sm"></i>
+                </button>
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-5 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap" title="Add 15 Seconds">
+                    +15s
+                </button>
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="flex-1 h-14 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer whitespace-nowrap" title="Complete / Next">
+                    <i class="fa-solid fa-check text-base"></i> Done
+                </button>
+            </div>
+        `;
+    }
 
     window.workoutTimer.start(durationSec,
         (remainingSec, fraction, totalSec) => {
@@ -1383,10 +1536,11 @@ function advanceCircuitRound(stepId) {
 }
 
 /**
- * Render the Bottom 50% / Right 45% Scrollable Gym Playlist
+ * Render the Expandable Workout Queue Drawer List & sync Bottom Up-Next Bar
  */
 function renderCockpitPlaylist(stepId) {
     const state = window.workoutCockpitState[stepId];
+    renderCockpitUpNextBar(stepId);
     const container = document.getElementById(`cockpit-playlist-${stepId}`);
     if (!state || !container) return;
 
@@ -1399,15 +1553,15 @@ function renderCockpitPlaylist(stepId) {
         const isPrep = prepIndices.includes(idx);
         const isCool = coolIndices.includes(idx);
 
-        let rowStyle = 'bg-slate-900/60 border-slate-800 text-slate-300';
-        let statusIcon = `<span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs sm:text-sm text-slate-400 font-bold font-mono shrink-0">${idx + 1}</span>`;
+        let rowStyle = 'bg-slate-950/60 border-slate-800/80 text-slate-200 hover:bg-slate-800/60 hover:border-slate-700';
+        let statusIcon = `<span class="w-6 h-6 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] text-slate-400 font-bold font-mono shrink-0">${idx + 1}</span>`;
 
         if (isCompleted) {
-            rowStyle = 'bg-slate-900/30 border-slate-800/40 opacity-60 text-slate-400';
-            statusIcon = `<span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-teal-500/20 border border-teal-500/40 flex items-center justify-center text-xs sm:text-sm text-teal-400 font-bold shrink-0"><i class="fa-solid fa-check"></i></span>`;
+            rowStyle = 'bg-slate-950/30 border-slate-800/40 opacity-60 text-slate-400 hover:opacity-90';
+            statusIcon = `<span class="w-6 h-6 rounded-full bg-teal-500/20 border border-teal-500/40 flex items-center justify-center text-[11px] text-teal-400 font-bold shrink-0"><i class="fa-solid fa-check"></i></span>`;
         } else if (isActive) {
-            rowStyle = 'bg-indigo-950/50 border-indigo-500/70 shadow-[0_0_20px_rgba(99,102,241,0.25)] text-white';
-            statusIcon = `<span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-indigo-500 border border-indigo-400 flex items-center justify-center text-[10px] sm:text-xs text-white font-bold animate-pulse shrink-0"><i class="fa-solid fa-play ml-0.5"></i></span>`;
+            rowStyle = 'bg-indigo-950/50 border-indigo-500/60 text-white';
+            statusIcon = `<span class="w-6 h-6 rounded-full bg-indigo-500 border border-indigo-400 flex items-center justify-center text-[9px] text-white font-bold shrink-0"><i class="fa-solid fa-play ml-0.5"></i></span>`;
         }
 
         // Tag label for prep / cool
@@ -1424,34 +1578,23 @@ function renderCockpitPlaylist(stepId) {
             : (act.repsDistanceTime || '');
 
         return `
-            <div id="cockpit-item-${stepId}-${idx}" onclick="jumpToCockpitExercise('${stepId}', ${idx})" class="flex items-center justify-between p-3 sm:p-4 rounded-2xl border ${rowStyle} transition-all cursor-pointer hover:border-slate-700 active:scale-98 shrink-0">
-                <div class="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
+            <div id="cockpit-item-${stepId}-${idx}" onclick="jumpToCockpitExercise('${stepId}', ${idx})" class="flex items-center justify-between px-3.5 py-3 rounded-2xl border ${rowStyle} transition-all cursor-pointer active:scale-99 shrink-0">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
                     ${statusIcon}
                     <div class="flex flex-col min-w-0 flex-1">
                         <div class="flex items-center min-w-0">
                             ${tagBadge}
-                            <span class="text-xs sm:text-sm md:text-base font-bold truncate ${isActive ? 'text-indigo-200' : ''}">${act.name}</span>
+                            <span class="text-xs sm:text-sm font-bold truncate ${isActive ? 'text-indigo-200' : ''}">${act.name}</span>
                         </div>
-                        <span class="text-[11px] sm:text-xs md:text-sm text-slate-400 font-medium truncate">${targetText} ${act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None' ? '• ' + act.equipmentRequired : ''}</span>
+                        <span class="text-[11px] text-slate-400 font-medium truncate">${targetText}${act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None' ? ' • ' + act.equipmentRequired : ''}</span>
                     </div>
                 </div>
-                ${!isActive && !isCompleted ? `
-                <span class="text-[11px] sm:text-xs font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 px-2.5 py-1 rounded-lg border border-indigo-500/20 shrink-0 ml-2">Jump</span>
-                ` : ''}
+                ${isActive
+                    ? `<span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400 shrink-0 ml-2">Now</span>`
+                    : `<i class="fa-solid fa-chevron-right text-[10px] text-slate-600 shrink-0 ml-2"></i>`}
             </div>
         `;
     }).join('');
-
-    // Auto-scroll active item to view
-    setTimeout(() => {
-        const activeItem = document.getElementById(`cockpit-item-${stepId}-${state.activeIdx}`);
-        if (activeItem && container) {
-            container.scrollTo({
-                top: activeItem.offsetTop - container.offsetTop - 10,
-                behavior: 'smooth'
-            });
-        }
-    }, 50);
 }
 
 /**
