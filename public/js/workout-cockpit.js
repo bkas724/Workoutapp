@@ -811,15 +811,14 @@ function renderCockpitHeroStage(stepId) {
         const isPerSide = !!act.isPerSide || (act.repsDistanceTime && act.repsDistanceTime.toLowerCase().includes('side'));
         const currentSide = state.sideState[state.activeIdx] || 1;
         const sideToRun = (isPerSide && currentSide === 2) ? 2 : 1;
-        const btnLabel = isPerSide
-            ? `Start Side ${sideToRun} (${act.targetValue}s)`
-            : `Start Hold (${act.targetValue}s)`;
+        const sideLabel = isPerSide ? `Side ${sideToRun}` : 'Start';
 
         centerExtraHtml = `<div id="cockpit-hold-timer-${stepId}" class="hidden flex-col items-center justify-center w-full mt-2"></div>`;
         bottomDockHtml = `
-            <div id="cockpit-hold-dock-${stepId}" class="w-full">
-                <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, ${isPerSide}, ${sideToRun})" class="w-full h-14 px-6 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-2.5 transition-all shadow-[0_0_24px_rgba(99,102,241,0.4)] active:scale-95 cursor-pointer whitespace-nowrap">
-                    <i class="fa-solid fa-play text-indigo-200 text-sm"></i> ${btnLabel}
+            <div id="cockpit-hold-dock-${stepId}" class="w-full flex items-center justify-center pb-1">
+                <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, ${isPerSide}, ${sideToRun})" class="w-[88px] h-[88px] rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex flex-col items-center justify-center gap-0.5 transition-all shadow-[0_0_28px_rgba(99,102,241,0.45)] active:scale-95 cursor-pointer" title="Start ${isPerSide ? 'Side ' + sideToRun : 'Hold'} (${act.targetValue}s)">
+                    <i class="fa-solid fa-play text-2xl ml-0.5"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-100">${sideLabel}</span>
                 </button>
             </div>
         `;
@@ -858,9 +857,12 @@ function renderCockpitHeroStage(stepId) {
         // SINGLE-SET REPS / CIRCUIT MOVEMENT
         const isDone = state.completedActivities.has(state.activeIdx);
         bottomDockHtml = `
-            <button onclick="handleCockpitSingleComplete('${stepId}', ${state.activeIdx})" class="w-full h-14 px-6 rounded-full ${isDone ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-[0_0_24px_rgba(20,184,166,0.35)]' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_24px_rgba(99,102,241,0.4)]'} font-extrabold text-base sm:text-lg transition-all flex items-center justify-center gap-2.5 cursor-pointer active:scale-95 whitespace-nowrap">
-                <i class="fa-solid fa-check text-base"></i> ${isDone ? 'Done (Tap to Redo)' : 'Done'}
-            </button>
+            <div class="w-full flex items-center justify-center pb-1">
+                <button onclick="handleCockpitSingleComplete('${stepId}', ${state.activeIdx})" class="w-[88px] h-[88px] rounded-full ${isDone ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-[0_0_26px_rgba(20,184,166,0.4)]' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-[0_0_28px_rgba(99,102,241,0.45)]'} transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95" title="${isDone ? 'Tap to redo exercise' : 'Mark exercise done'}">
+                    <i class="fa-solid ${isDone ? 'fa-rotate-left text-xl' : 'fa-check text-2xl'}"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider ${isDone ? 'text-teal-50' : 'text-indigo-100'}">${isDone ? 'Redo' : 'Done'}</span>
+                </button>
+            </div>
         `;
     }
 
@@ -1233,13 +1235,14 @@ function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, bad
                 ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(178px, min(48vw, 29vh), 224px)', stepId)}
             </div>
 
-            <!-- Conforming Bottom Thumb-Zone Action Dock -->
-            <div class="w-full shrink-0 pt-2 flex items-center gap-3">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-6 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
+            <!-- Conforming Circular Thumb-Zone Controls -->
+            <div class="w-full shrink-0 pt-2 pb-1 flex items-center justify-center gap-10 sm:gap-12">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-[74px] h-[74px] bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700/70 rounded-full font-extrabold text-sm transition-all flex items-center justify-center active:scale-95 cursor-pointer shrink-0" title="Add 15 Seconds">
                     +15s
                 </button>
-                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" class="flex-1 h-14 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_24px_rgba(99,102,241,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
-                    <i class="fa-solid fa-play text-sm"></i> Start Now
+                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" class="w-[84px] h-[84px] bg-indigo-600 hover:bg-indigo-500 text-white rounded-full shadow-[0_0_26px_rgba(99,102,241,0.45)] transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 shrink-0" title="Start Next Exercise">
+                    <i class="fa-solid fa-play text-xl ml-0.5"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-100">Start</span>
                 </button>
             </div>
         </div>
@@ -1315,13 +1318,14 @@ function renderCockpitRoundRecovery(stepId) {
                 ${renderCockpitTickDialHtml(dialId, roundRestDuration, 'amber', 'clamp(178px, min(48vw, 29vh), 224px)', stepId)}
             </div>
 
-            <!-- Conforming Bottom Thumb-Zone Action Dock -->
-            <div class="w-full shrink-0 pt-2 flex items-center gap-3">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-6 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
+            <!-- Conforming Circular Thumb-Zone Controls -->
+            <div class="w-full shrink-0 pt-2 pb-1 flex items-center justify-center gap-10 sm:gap-12">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-[74px] h-[74px] bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700/70 rounded-full font-extrabold text-sm transition-all flex items-center justify-center active:scale-95 cursor-pointer shrink-0" title="Add 15 Seconds">
                     +15s
                 </button>
-                <button onclick="advanceCircuitRound('${stepId}')" class="flex-1 h-14 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_24px_rgba(99,102,241,0.4)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
-                    <i class="fa-solid fa-play text-sm"></i> Start Round ${state.currentCircuitRound + 1}
+                <button onclick="advanceCircuitRound('${stepId}')" class="w-[84px] h-[84px] bg-indigo-600 hover:bg-indigo-500 text-white rounded-full shadow-[0_0_26px_rgba(99,102,241,0.45)] transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer active:scale-95 shrink-0" title="Start Round ${state.currentCircuitRound + 1}">
+                    <i class="fa-solid fa-play text-xl ml-0.5"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-100">Rd ${state.currentCircuitRound + 1}</span>
                 </button>
             </div>
         </div>
@@ -1409,15 +1413,16 @@ function startCockpitRestTimer(stepId, actIdx, currentSetIdx, durationSec) {
     const restDock = document.getElementById(`cockpit-rest-dock-${stepId}`);
     if (restDock) {
         restDock.innerHTML = `
-            <div class="flex items-center gap-2.5 w-full">
-                <button onclick="event.stopPropagation(); startCockpitRestTimer('${stepId}', ${actIdx}, ${currentSetIdx}, ${durationSec});" class="h-14 w-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Restart Rest Timer">
+            <div class="flex items-center justify-center gap-7 sm:gap-9 w-full pb-1">
+                <button onclick="event.stopPropagation(); startCockpitRestTimer('${stepId}', ${actIdx}, ${currentSetIdx}, ${durationSec});" class="w-14 h-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Restart Rest Timer">
                     <i class="fa-solid fa-rotate-left text-sm"></i>
                 </button>
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-5 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap" title="Add 15 Seconds">
-                    +15s
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-[84px] h-[84px] shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full shadow-[0_0_24px_rgba(16,185,129,0.4)] transition-all flex flex-col items-center justify-center gap-0.5 active:scale-95 cursor-pointer" title="Done / Next Set">
+                    <i class="fa-solid fa-check text-2xl"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-50">Next</span>
                 </button>
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="flex-1 h-14 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer whitespace-nowrap" title="Done / Next Set">
-                    <i class="fa-solid fa-check text-base"></i> Next Set
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-14 h-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
+                    +15s
                 </button>
             </div>
         `;
@@ -1456,15 +1461,16 @@ function startCockpitTimedHold(stepId, actIdx, durationSec, isPerSide, sideNum) 
     const holdDock = document.getElementById(`cockpit-hold-dock-${stepId}`);
     if (holdDock) {
         holdDock.innerHTML = `
-            <div class="flex items-center gap-2.5 w-full">
-                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="h-14 w-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Reset Timer">
+            <div class="flex items-center justify-center gap-7 sm:gap-9 w-full pb-1">
+                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="w-14 h-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer" title="Reset Timer">
                     <i class="fa-solid fa-rotate-left text-sm"></i>
                 </button>
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-14 px-5 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-sm sm:text-base transition-all active:scale-95 cursor-pointer whitespace-nowrap" title="Add 15 Seconds">
-                    +15s
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-[84px] h-[84px] shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full shadow-[0_0_24px_rgba(16,185,129,0.4)] transition-all flex flex-col items-center justify-center gap-0.5 active:scale-95 cursor-pointer" title="Complete / Next">
+                    <i class="fa-solid fa-check text-2xl"></i>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-50">Done</span>
                 </button>
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="flex-1 h-14 px-6 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-base sm:text-lg rounded-full shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer whitespace-nowrap" title="Complete / Next">
-                    <i class="fa-solid fa-check text-base"></i> Done
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-14 h-14 shrink-0 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
+                    +15s
                 </button>
             </div>
         `;
