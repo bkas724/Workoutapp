@@ -83,13 +83,13 @@ class WorkoutTimer {
         this.initAudio();
         this.requestWakeLock();
         
-        this.durationSeconds = seconds;
+        this.durationSeconds = Math.max(1, Math.round(seconds));
         this.onTickCb = onTick;
         this.onCompleteCb = onComplete;
         this.isPaused = false;
         this.lastBeepPlayed = -1;
         
-        this.targetEndTime = Date.now() + (seconds * 1000);
+        this.targetEndTime = Date.now() + (this.durationSeconds * 1000);
         
         this.clearLoop();
         this.loop();
@@ -115,13 +115,18 @@ class WorkoutTimer {
             this.durationSeconds += seconds;
             if (this.onTickCb) {
                 const fraction = 1 - (this.pauseRemaining / (this.durationSeconds * 1000));
-                this.onTickCb(Math.ceil(this.pauseRemaining / 1000), fraction);
+                this.onTickCb(Math.ceil(this.pauseRemaining / 1000), Math.min(1.0, Math.max(0, fraction)), this.durationSeconds);
             }
         } else if (this.targetEndTime) {
             this.targetEndTime += (seconds * 1000);
             this.durationSeconds += seconds;
             // Prevent 3-2-1 beeps from firing immediately if time is added at exactly 3s
-            this.lastBeepPlayed = -1; 
+            this.lastBeepPlayed = -1;
+            if (this.onTickCb) {
+                const remainingMs = Math.max(0, this.targetEndTime - Date.now());
+                const fraction = 1 - (remainingMs / (this.durationSeconds * 1000));
+                this.onTickCb(Math.ceil(remainingMs / 1000), Math.min(1.0, Math.max(0, fraction)), this.durationSeconds);
+            }
         }
     }
 
@@ -162,7 +167,7 @@ class WorkoutTimer {
             this.releaseWakeLock();
             this.playChime();
             
-            if (this.onTickCb) this.onTickCb(0, 1.0);
+            if (this.onTickCb) this.onTickCb(0, 1.0, this.durationSeconds);
             const cb = this.onCompleteCb;
             
             // Clear state so returning to app doesn't re-trigger
@@ -184,7 +189,7 @@ class WorkoutTimer {
         }
 
         if (this.onTickCb) {
-            this.onTickCb(remainingSec, Math.min(1.0, Math.max(0, fraction)));
+            this.onTickCb(remainingSec, Math.min(1.0, Math.max(0, fraction)), this.durationSeconds);
         }
 
         this.timerId = requestAnimationFrame(() => this.loop());

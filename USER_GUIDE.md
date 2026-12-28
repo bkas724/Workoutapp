@@ -1,7 +1,7 @@
 # YourFlow: Dynamic & Adaptive Training Engine
 ## User Guide & Core Feature Reference
 
-Welcome to **YourFlow** (v3.4), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
+Welcome to **YourFlow** (v3.5), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
 
 ---
 
@@ -36,7 +36,8 @@ YourFlow is built around four human-centered product pillars designed to support
    - [Analytics & Dynamic Pace Blueprint (`tab-analytics`)](#33-analytics--dynamic-pace-blueprint-tab-analytics)
    - [Strength & Equipment Matrix (`tab-strength`)](#34-strength--equipment-matrix-tab-strength)
    - [Active Flow (`tab-checklist`)](#35-active-flow-tab-checklist)
-   - [Challenge Hub & Fog of War (`tab-turkey-trot`)](#36-challenge-hub--fog-of-war-tab-turkey-trot)
+   - [Always-On Coach & My Notebook (`tab-coach`)](#36-always-on-coach--my-notebook-tab-coach)
+   - [Challenge Hub & Fog of War (`tab-turkey-trot`)](#37-challenge-hub--fog-of-war-tab-turkey-trot)
 4. [Core Workflows & Operating Instructions](#4-core-workflows--operating-instructions)
    - [Logging a Workout (Quick Checkmark vs. Gatekeeper Modal)](#logging-a-workout-quick-checkmark-vs-gatekeeper-modal)
    - [Active Workout Timer Modal](#active-workout-timer-modal)
@@ -81,13 +82,13 @@ The application navigation is organized into clean visual views (tabs):
 **Goal**: Serve as your primary daily cockpit—giving you immediate clarity on today's single focus without overanalysis.
 
 * **Mindset Kick (Motivational Popup)**: A floating mindset banner delivering punchy, funny, anti-excuse sayings (e.g., *"You can suck, but you can't skip."*, *"I wonder what would happen if you worked out today."*). Automatically surfaces once per week using a non-repeating shuffle rotation, equipped with a 🎲 roll button to cycle sayings on demand and a 1-tap dismiss.
-* **Today's Activity Card**: Displays the immediate activity queued by your active **Flow**, highlighting target pace, exact duration, Zone badge, a clear **`Start Cockpit`** (or **`Recovery Day`** on Rest Days) pill, an inline clickable **`Prep:`** teaser strip, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and a **Quick Adjust Footer Bar** (`Swap / Modify`, `Take Recovery Day` / `Pull Next Workout`, **`Skipped this week`** on recurring scheduled activities, and **`Did Another Activity?`**).
+* **Today's Activity Card**: Displays the immediate activity queued by your active **Flow**, highlighting a pulsing **`🔥 Prep`** cue pill, target pace, exact duration, Zone badge, a subtle tap chevron (`›`) next to the workout title to launch the guided workout modal, a dynamic **Prescription Subtitle** (e.g. `5x 800m • Target ~7:15/mi`, `4.5 Miles • Target ~8:15/mi`, or `Circuit • 3 Rounds`), and a compact 2-action footer bar (**`Modify`**—opening the unified sheet for *Take Recovery Day* / *Pull Next Workout*, *Skip This Week*, *Ask Coach*, and *Swap Day*—and **`+ Other`** for logging an unplanned activity).
 * **Smart Recovery Day Continuity & Optional Energy Stack**: Explicit Recovery Days clearly indicate a rest/recovery day. If 2+ calendar days elapse since your last logged activity and your next scheduled slot is an uncompleted Recovery Day, the engine silently marks that Recovery Day complete and opens Home directly on your next active workout. Even if you mark a Recovery Day today and later feel good to train, a 1-tap **`Feeling fresh? Start Next Workout Today`** button unlocks the next session without penalties. After returning from a 2+ day pause and **checking off your first workout**, if a safely complementary uncompleted session exists later in the Flow (e.g., Strength or Mobility after a low/moderate Run—never a second run or Z-4+ effort), a zero-pressure **Optional Energy Stack** chip offers a 1-tap **`Pull to Today`** option.
 * **Big Checkmark Box (Quick Complete)**: A single-click completion button located right on the action card. Because the card header provides full prescriptive context upfront, clicking this box logs the workout using the coach's target default metrics and appropriate inferred Effort Zone (`targetRPE` / workout-type zone) instantly with **zero typing** and zero friction.
-* **Ephemeral Weight Check-in & 1-Banner Launch Budget**: Launch banners follow a strict 1-Banner Launch Budget priority (Race Week > Weight Check-in > Weekly Mindset Kick) so alerts never stack. When enabled and >2 days since your last log, the weight check-in dissolves gently after 9 seconds without guilt.
+* **Ephemeral Weight Check-in, Proactive Injury Check-In & 1-Banner Launch Budget**: Launch banners follow a strict 1-Banner Launch Budget priority (**Race Day Live Checklist > Injury Check-In > Race Week Entry > Weight Check-in > Weekly Mindset Kick**) so alerts never stack. When an active tweak in **Coach ➔ My Notebook** reaches 3 days (`1–3/5`) or 5 days (`4/5`) since last update, Home surfaces a calm 1-tap `1–5` check-in banner (with an instant **"Ask Coach to Adapt Today"** shortcut if rated `1–2/5`). When enabled and >2 days since your last weight log, the weight check-in dissolves gently after 9 seconds without guilt.
 * **Daily Fuel & Health Insights Card**: Located solely on Home (removed duplicate from Analytics) to provide seamless movement preparation cues, hydration targets, and nutrition strategies (`Rest`, `Light`, `Hard`) that **automatically match today's active session intensity** with a clear `Matched` badge.
 * **Inline Gatekeeper Form & Morphing Station**: An interactive inline logging drawer for entering precise custom paces, split times, RPE scores, heart rate, or notes. When expanded, the top action station cleanly morphs into **Submit** and **Cancel** buttons, eliminating clutter and preserving screen space. An ergonomic full-width **Submit Workout Metrics** action bar is also anchored at the bottom of the drawer for easy one-handed mobile logging.
-* **Header Profile Menu, State-Aware Title & Quiet Sync Indicator**: Edit Profile, App Tour, and Sign Out live inside a single top-right Profile Menu (`fa-user-gear`), while the Sync Badge stays hidden when healthy and only surfaces for `Syncing...`, `Offline`, `Timeout`, `Error`, or `Onboarding`. The Home header dynamically reflects your active mode (`[Goal Title]` during active goals, **`Victory Lap`** during recovery laps, **`Open Flow`** in goal-free mode, or **`Goal Complete`** upon graduation) while keeping your enduring **Athlete Why** anchored directly beneath—and surfaces a subtle **`Start New Goal`** CTA button to the right of the title whenever you are in Victory Lap or Open Flow.
+* **Header Profile Menu, State-Aware Title & Quiet Sync Indicator**: Athlete ID, Edit Profile, App Tour, and Sign Out live inside a single top-right Profile Menu (`fa-user-gear`) stacked cleanly above the compact Flow Consistency badge, while the Sync Badge stays hidden when healthy and only surfaces for `Syncing...`, `Offline`, `Timeout`, `Error`, or `Onboarding`. The Home header dynamically reflects your active mode (`[Goal Title]` during active goals, **`Victory Lap`** during recovery laps, **`Open Flow`** in goal-free mode, or **`Goal Complete`** upon graduation) with a tap-to-expand 1-line **Athlete Why** directly beneath—and displays a full-width **`Start New Goal`** CTA directly below the header during Victory Lap and Goal Complete (disappearing cleanly once in an Active Goal or Open Flow).
 
 ### 3.2 Training Journey & Timeline (`tab-journey`)
 **Goal**: Provide clear, distraction-free visibility into your overall macrocycle progress and active stage focus without cognitive overload.
@@ -144,7 +145,21 @@ The application navigation is organized into clean visual views (tabs):
 * **Sequential Flow List**: Check off completed activities at your own pace, log or add activities on **any day (including Recovery Days)** via the unified **Log or Add Activity** sheet (`Log Activity I Did` or `Ask Coach to Build`), pull an upcoming activity to Today's Activity, swap days, regenerate your Flow (with 1-click checkboxes to skip any Scheduled Activity for just that week), or trigger an emergency adaptation.
 * **Update Plan Based on Other Activity Today**: Whenever you log an unplanned activity (like pickup volleyball, a long hike, or an extra lift) via `Did Another Activity?` or `+ activity`, Coach evaluates your effort and muscle overlap against Today's planned workout and later days in the Flow—proposing one of 4 user-confirmed options (`Keep Today As-Is`, `Lighter Alternative`, `Today's Goal Satisfied`, or `Rebalance Later in Flow`) with 1-tap **`Apply Coach Recommendation`** or **`Keep Original Plan`**.
 
-### 3.6 Challenge Hub & Fog of War (`tab-turkey-trot`)
+### 3.6 Always-On Coach & My Notebook (`tab-coach`)
+**Goal**: Give you an always-available Coach who actually remembers your body, fueling, gear, and training arc across Goals and Open Flow—without bloated chat logs or silent AI guesswork.
+
+* **Ask Coach Sub-Tab**:
+  * **Quick Starter Chips & Prompt Box**: Tap a starter chip (*Sore / tight today*, *Short on time (15–20m)*, *Travel / no gym*, *How's my training trending?*) or ask anything about pacing, recovery, fueling, or your Flow.
+  * **Single-Card Coaching Reply + 1-Tap Action Pills**: Delivers a crisp, actionable answer paired with user-confirmed 1-tap pills whenever relevant—**`Apply Plan Patch`** (modifies today's workout, converts to a Recovery Day, or swaps days in 1 tap), **`+ Track "[Area]" (X/5) in My Notebook`**, or **`+ Save Note to My Notebook`**. Coach never mutates your profile or active Flow without your explicit tap.
+* **My Notebook Sub-Tab (2-Tier Persistent Coach Memory)**:
+  * **Active Tweaks & `1–5` Recovery Scale**: Log up to 3 active tweaks explicitly via **`+ Log Soreness / Tweak`** (or via the collapsed optional **`🩹 Feeling a tweak?`** chip inside the Workout Log drawer, or via 1-tap confirmation chips after Ask Coach / AI Swap / Emergency Adapt). Rate how each area feels from **`1` (Can't Train)** to **`4` (Mild)**, or tap **`5 ✓` (Feels 100%)** to clear it automatically (brief mild tweaks `<7d` prune silently; longer or notable tweaks graduate a concise dated line into *Body & Injury History*).
+  * **Durable Coach Context**: Four inline-editable, character-capped cards (*Body & Injury History*, *Fuel & Recovery*, *Training Identity*, *Gear & Environment*) plus *Recent Coaching Focus* that auto-save and persist across every Goal and Open Flow (replacing the old buried injury/notes textareas in Profile Settings).
+  * **Monthly Training Ledger**: Collapsible reverse-chronological monthly digests created automatically at the turn of each new month (all months remain saved forever; the rolling last 12 months guide Coach).
+  * **Gemini Context Bridge**:
+    * **`Import Notes`**: Paste takeaways from an external Gemini Health Notebook or brain dump, preview the exact proposed updates with checkboxes, and apply only what you approve.
+    * **`Copy Athlete Brief`**: 1-tap Markdown export of your Goal, pace/weight context, active tweaks, Coach Notebook, last 14 workouts, and recent monthly summaries—ready to paste into any external Gemini chat.
+
+### 3.7 Challenge Hub & Fog of War (`tab-turkey-trot`)
 **Goal**: Engage in head-to-head milestone quests and friendly athletic rivalries.
 
 * **Quest Objectives**: Milestone targets such as the *Sub-20 5K Challenge* or *Turkey Trot Quest*.
@@ -194,7 +209,7 @@ When tapping the Up-Next Card for any scheduled session containing movements or 
    - Includes a secondary **`[ Log Session Directly ]`** action at the bottom for autonomous athletes who prefer to check off the routine without timers.
 
 2. **Phase 2: Workout Modal (50/50 Execution Cockpit)**:
-   - **Top 50% (Fixed Hero Stage)**: Viewport-anchored stage displaying the active exercise, large interactive set bubbles (`[ 1 ] [ 2 ] [ 3 ]`), 56px countdown timer ring, collapsible form tip pills, and ghost controls (`[ +15s ]`, `[ ↺ Reset ]`, `[ ✓ Done ]`).
+   - **Top 50% (Fixed Hero Stage)**: Viewport-anchored stage displaying the active exercise, large interactive set bubbles (`[ 1 ] [ 2 ] [ 3 ]`), a clean **60-tick clock-bezel radial countdown dial** (draining clockwise from 12 o'clock at exact fractional intervals of the total duration, with total duration label and tap-to-pause), subtle form tip cues, and rounded thumb controls (`[ +15s ]`, `[ ↺ Reset ]`, `[ ✓ Done ]`).
    - **Rest Runway Preview**: Automatically triggers a 30s rest countdown between sets, displaying the upcoming set and equipment directly beneath the timer ring (`Next: Set 2 of 3 • Dumbbells`).
    - **Patient Transitions**: When an exercise finishes, the app smoothly advances to the next movement and waits in a "Ready" state without auto-starting holds or rushing the athlete.
    - **Bottom 50% (Scrollable Gym Playlist)**: Displays the full session list, auto-scrolling to keep your active movement in view, and allowing 1-tap jumping to any machine if equipment is occupied.

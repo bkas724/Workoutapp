@@ -54,8 +54,10 @@ function syncRaceWeekNavAndBanners() {
     const entryBanner = document.getElementById('race-week-entry-banner');
     if (entryBanner) {
         const alreadyOnRaceWeekBlock = activeWorkouts.some(w => w.isRaceWeekBlock || w.isRaceDay);
+        const injuryBanner = document.getElementById('home-injury-checkin-banner');
+        const injuryBannerVisible = injuryBanner && !injuryBanner.classList.contains('hidden');
         const showEntry = profile && profile.primaryGoal === 'race' && profile.journeyStatus !== 'completed' &&
-            days !== null && days >= 0 && days <= 7 && !alreadyOnRaceWeekBlock;
+            days !== null && days >= 0 && days <= 7 && !alreadyOnRaceWeekBlock && !injuryBannerVisible;
         if (showEntry) {
             const labelEl = document.getElementById('rw-entry-days-label');
             if (labelEl) {
@@ -1322,6 +1324,8 @@ function renderRaceDayLiveChecklist() {
     const doneCount = parsedSteps.filter(s => taskState[s.id]).length;
 
     host.classList.remove('hidden');
+    const injuryBanner = document.getElementById('home-injury-checkin-banner');
+    if (injuryBanner) injuryBanner.classList.add('hidden');
     host.innerHTML = `
         <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 border border-amber-500/40 rounded-2xl p-4 shadow-xl space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">

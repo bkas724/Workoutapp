@@ -179,6 +179,12 @@ async function setupProfileSync(profileId) {
             if (typeof syncRaceWeekNavAndBanners === 'function') {
                 syncRaceWeekNavAndBanners();
             }
+            if (typeof renderCoachNotebook === 'function') {
+                renderCoachNotebook(data);
+            }
+            if (typeof renderHomeInjuryCheckInBanner === 'function') {
+                renderHomeInjuryCheckInBanner(data);
+            }
 
             // Set modal profile stats and coach comments
             const modalBaselineEl = document.getElementById('modal-baseline-pace');
@@ -333,9 +339,9 @@ function syncHomeHeaderTitle(data) {
         descEl.innerText = data.whyMotivation || data.why || data.journeyDescription || "";
     }
     if (ctaBtn) {
-        const showCta = isVictoryLap || isOpenFlow;
+        const showCta = isVictoryLap || isCompleted;
         ctaBtn.classList.toggle('hidden', !showCta);
-        ctaBtn.classList.toggle('inline-flex', showCta);
+        ctaBtn.classList.toggle('flex', showCta);
     }
 }
 window.syncHomeHeaderTitle = syncHomeHeaderTitle;
@@ -1511,6 +1517,9 @@ async function submitOnboardingForm() {
             const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
             const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
             if (userProfileData?.secondaryGoal) cleanProfilePayload.secondaryGoal = userProfileData.secondaryGoal;
+            if (typeof buildCoachMemoryPayloadForAI === 'function') {
+                cleanProfilePayload.coachMemory = buildCoachMemoryPayloadForAI(userProfileData || profilePayload);
+            }
             if (isRestartingJourney && userProfileData) {
                 const pastList = Array.isArray(userProfileData.historicalJourneys) ? userProfileData.historicalJourneys : [];
                 const lastPast = pastList.length > 0 ? pastList[pastList.length - 1] : null;
@@ -1634,6 +1643,9 @@ async function submitOnboardingForm() {
             let blockProfile = JSON.parse(JSON.stringify(profilePayload));
             if (userProfileData?.secondaryGoal) blockProfile.secondaryGoal = userProfileData.secondaryGoal;
             if (Array.isArray(userProfileData?.recurringAnchors)) blockProfile.recurringAnchors = userProfileData.recurringAnchors;
+            if (typeof buildCoachMemoryPayloadForAI === 'function') {
+                blockProfile.coachMemory = buildCoachMemoryPayloadForAI(userProfileData || profilePayload);
+            }
             let blockHistory = [];
             let blockMetrics = null;
 

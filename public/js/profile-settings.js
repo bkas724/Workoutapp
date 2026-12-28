@@ -21,15 +21,18 @@ function openProfileModal() {
                 document.getElementById('modal-days-available').value = userProfileData.daysAvailable || 4;
                 document.getElementById('modal-include-strength').value = userProfileData.strengthType || "runner_specific";
                 document.getElementById('modal-why-notes').value = userProfileData.why || "";
-                document.getElementById('modal-baseline-notes').value = userProfileData.userBaselineNotes || "";
+                const modalBaselineEl = document.getElementById('modal-baseline-notes');
+                if (modalBaselineEl) modalBaselineEl.value = userProfileData.userBaselineNotes || "";
 
                 // Fix for users who had their personal notes accidentally copied to chronic limitations
                 let chronic = userProfileData.chronicLimitations || "";
                 if (chronic === (userProfileData.userBaselineNotes || "")) {
                     chronic = "";
                 }
-                document.getElementById('modal-chronic-limitations').value = chronic;
-                document.getElementById('modal-acute-injuries').value = userProfileData.acuteInjuries || "";
+                const modalChronicEl = document.getElementById('modal-chronic-limitations');
+                if (modalChronicEl) modalChronicEl.value = chronic;
+                const modalAcuteEl = document.getElementById('modal-acute-injuries');
+                if (modalAcuteEl) modalAcuteEl.value = userProfileData.acuteInjuries || "";
 
                 const hwChecked = userProfileData.equipmentList || [];
                 window.selectedEquipment = new Set(hwChecked);
@@ -147,9 +150,12 @@ function saveProfileModal() {
             const daysAvailableVal = parseInt(document.getElementById('modal-days-available').value) || 4;
             const strengthTypeVal = document.getElementById('modal-include-strength').value;
             const whyNotesVal = document.getElementById('modal-why-notes').value.trim();
-            const baselineVal = document.getElementById('modal-baseline-notes').value.trim();
-            const chronicVal = document.getElementById('modal-chronic-limitations').value.trim();
-            const acuteVal = document.getElementById('modal-acute-injuries').value.trim();
+            const baselineEl = document.getElementById('modal-baseline-notes');
+            const chronicEl = document.getElementById('modal-chronic-limitations');
+            const acuteEl = document.getElementById('modal-acute-injuries');
+            const baselineVal = baselineEl ? baselineEl.value.trim() : null;
+            const chronicVal = chronicEl ? chronicEl.value.trim() : null;
+            const acuteVal = acuteEl ? acuteEl.value.trim() : null;
 
             const hardwareList = Array.from(window.selectedEquipment);
 
@@ -170,9 +176,9 @@ function saveProfileModal() {
                     includeStrength: strengthTypeVal !== 'none',
                     strengthType: strengthTypeVal,
                     why: whyNotesVal,
-                    userBaselineNotes: baselineVal,
-                    chronicLimitations: chronicVal,
-                    acuteInjuries: acuteVal,
+                    ...(baselineVal !== null ? { userBaselineNotes: baselineVal } : {}),
+                    ...(chronicVal !== null ? { chronicLimitations: chronicVal } : {}),
+                    ...(acuteVal !== null ? { acuteInjuries: acuteVal } : {}),
                     equipmentList: hardwareList,
                     notificationsEnabled: notificationsEnabledVal,
                     prescriptiveMeals: prescriptiveMealsVal,

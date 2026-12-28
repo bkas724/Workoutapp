@@ -952,10 +952,11 @@ function checkWeightReminderBanner(data) {
                     return;
                 }
 
-                // 1-Banner Launch Budget: defer weight reminder when Race Week banner owns Home top slot
+                // 1-Banner Launch Budget: defer weight reminder when Race Day, Injury Check-In, or Race Week banner owns Home top slot
                 const rwEntry = document.getElementById('race-week-entry-banner');
                 const rwLive = document.getElementById('race-day-live-checklist-container');
-                if ((rwEntry && !rwEntry.classList.contains('hidden')) || (rwLive && !rwLive.classList.contains('hidden'))) {
+                const injuryBanner = document.getElementById('home-injury-checkin-banner');
+                if ((rwEntry && !rwEntry.classList.contains('hidden')) || (rwLive && !rwLive.classList.contains('hidden')) || (injuryBanner && !injuryBanner.classList.contains('hidden'))) {
                     banner.classList.add('hidden');
                     banner.classList.remove('flex', 'block');
                     return;

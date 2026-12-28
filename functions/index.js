@@ -48,6 +48,146 @@ async function generateJsonContent(apiKey, { contents, model = MODEL_FAST, think
     }
 }
 
+// -----------------------------------------------------------------------------
+// PHASE 3: 2-TIER COACH MEMORY HELPERS & LAZY MONTHLY ROLLUP
+// -----------------------------------------------------------------------------
+const RECOVERY_SCALE_DESC = {
+    1: "1/5 Sharp/Can't train (FULL offload/rest this area)",
+    2: "2/5 Painful/Limited (Non-impact cross-training or mobility only)",
+    3: "3/5 Nagging/Noticeable (Easy volume ok; SKIP speedwork & plyometrics)",
+    4: "4/5 Mostly Good/Mild (Near-normal training; ease back into intensity)"
+};
+
+function sanitizeCoachMemory(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const trimCap = (s, max) => (typeof s === "string" ? s.trim().slice(0, max) : "");
+    const clampRating = (v, fallback = 3) => {
+        const n = Math.round(Number(v));
+        return (!isNaN(n) && n >= 1 && n <= 4) ? n : fallback;
+    };
+
+    const activeIssues = Array.isArray(raw.activeIssues)
+        ? raw.activeIssues
+            .filter(i => i && typeof i === "object" && trimCap(i.area, 60))
+            .slice(0, 3)
+            .map((i, idx) => {
+                const rating = clampRating(i.recoveryRating, 3);
+                const lowest = clampRating(i.lowestRating !== undefined ? i.lowestRating : rating, rating);
+                const hist = Array.isArray(i.ratingHistory)
+                    ? i.ratingHistory.slice(-5).map(h => ({ date: String(h.date || "").slice(0, 10), score: Math.min(5, Math.max(1, Math.round(Number(h.score) || rating))) }))
+                    : [];
+                return {
+                    id: trimCap(i.id, 40) || `iss_${Date.now()}_${idx}`,
+                    area: trimCap(i.area, 60),
+                    recoveryRating: rating,
+                    lowestRating: Math.min(rating, lowest),
+                    notes: trimCap(i.notes, 140),
+                    firstLogged: String(i.firstLogged || "").slice(0, 10),
+                    lastCheckedIn: String(i.lastCheckedIn || i.firstLogged || "").slice(0, 10),
+                    occurrences: Math.max(1, Math.round(Number(i.occurrences) || 1)),
+                    ratingHistory: hist
+                };
+            })
+        : [];
+
+    const dp = (raw.durableProfile && typeof raw.durableProfile === "object") ? raw.durableProfile : {};
+    const durableProfile = {
+        bodyHistory: trimCap(dp.bodyHistory, 220),
+        fuelAndRecovery: trimCap(dp.fuelAndRecovery, 220),
+        trainingIdentity: trimCap(dp.trainingIdentity, 220),
+        gearAndEnvironment: trimCap(dp.gearAndEnvironment, 220)
+    };
+
+    const monthlySummaries = Array.isArray(raw.monthlySummaries)
+        ? raw.monthlySummaries
+            .filter(m => m && m.month)
+            .map(m => ({
+                month: String(m.month).slice(0, 7),
+                stats: trimCap(m.stats, 140),
+                summary: trimCap(m.summary, 160)
+            }))
+        : [];
+
+    return {
+        activeIssues,
+        recentFocus: trimCap(raw.recentFocus, 240),
+        durableProfile,
+        monthlySummaries,
+        lastMonthlyRollupMonth: trimCap(raw.lastMonthlyRollupMonth, 7) || null
+    };
+}
+
+function formatCoachMemoryPromptBlock(profile, options = {}) {
+    const mem = sanitizeCoachMemory(profile?.coachMemory);
+    if (!mem) return "";
+    const includeMonthlyLedger = Boolean(options.includeMonthlyLedger);
+
+    const lines = [];
+    if (mem.activeIssues.length > 0) {
+        lines.push("ACTIVE PHYSICAL TWEAKS / INJURIES (STRICTLY PROTECT ACCORDING TO 1-5 RECOVERY RATING):");
+        mem.activeIssues.forEach(i => {
+            const desc = RECOVERY_SCALE_DESC[i.recoveryRating] || `${i.recoveryRating}/5`;
+            const traj = i.ratingHistory.length > 1
+                ? ` | Trend: ${i.ratingHistory.map(h => `${h.score}/5`).join(" -> ")}`
+                : "";
+            lines.push(`- ${i.area}: ${desc}${traj}${i.notes ? ` | Note: "${i.notes}"` : ""} (Logged: ${i.firstLogged || "recent"})`);
+        });
+    }
+    if (mem.recentFocus) {
+        lines.push(`- Recent Coaching Focus: ${mem.recentFocus}`);
+    }
+    const dpLines = [];
+    if (mem.durableProfile.bodyHistory) dpLines.push(`  * Body & Injury History: ${mem.durableProfile.bodyHistory}`);
+    if (mem.durableProfile.fuelAndRecovery) dpLines.push(`  * Fuel & Recovery: ${mem.durableProfile.fuelAndRecovery}`);
+    if (mem.durableProfile.trainingIdentity) dpLines.push(`  * Training Identity: ${mem.durableProfile.trainingIdentity}`);
+    if (mem.durableProfile.gearAndEnvironment) dpLines.push(`  * Gear & Environment: ${mem.durableProfile.gearAndEnvironment}`);
+    if (dpLines.length > 0) {
+        lines.push("ATHLETE DURABLE NOTEBOOK:\n" + dpLines.join("\n"));
+    }
+    // Tier 2 Rolling 12-Month Ledger: omitted by default from workout prescription & day-to-day calls to stay goal-focused;
+    // injected strictly on trend/Q&A endpoints (askCoach) via { includeMonthlyLedger: true }.
+    if (includeMonthlyLedger) {
+        const rolling12 = mem.monthlySummaries.slice(-12);
+        if (rolling12.length > 0) {
+            lines.push("ROLLING MONTHLY TRAINING LEDGER (Last " + rolling12.length + " Months):");
+            rolling12.forEach(m => {
+                lines.push(`- [${m.month}] ${m.stats}${m.summary ? ` — ${m.summary}` : ""}`);
+            });
+        }
+    }
+    if (lines.length === 0) return "";
+    return `\nPERSISTENT COACH MEMORY (${includeMonthlyLedger ? "2-Tier Athlete Notebook" : "Active Constraints & Notebook"}):\n${lines.join("\n")}\n`;
+}
+
+async function generateLazyMonthlySummary(apiKey, pendingRollup) {
+    if (!pendingRollup || !pendingRollup.month || !pendingRollup.stats) return null;
+    try {
+        const highlightsStr = Array.isArray(pendingRollup.highlights) && pendingRollup.highlights.length > 0
+            ? pendingRollup.highlights.slice(0, 12).join("; ")
+            : "Steady training sessions";
+        const prompt = `Summarize this athlete's completed month (${pendingRollup.month}) in ONE crisp coaching sentence (strictly <= 155 characters) capturing key progress, resolved tweaks, or training feel. Ignore one-off schedule chatter.
+Stats: ${pendingRollup.stats}
+Notable Logs/Notes: ${highlightsStr}
+
+Return ONLY valid JSON: { "summary": "One concise sentence under 155 chars" }`;
+        const parsed = await generateJsonContent(apiKey, {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "MINIMAL"
+        });
+        const summaryText = typeof parsed?.summary === "string" ? parsed.summary.trim().slice(0, 160) : "";
+        if (!summaryText) return null;
+        return {
+            month: String(pendingRollup.month).slice(0, 7),
+            stats: String(pendingRollup.stats).trim().slice(0, 140),
+            summary: summaryText
+        };
+    } catch (e) {
+        console.warn("Lazy monthly rollup skipped:", e.message);
+        return null;
+    }
+}
+
 exports.proposeGoalPaces = onCall({
     secrets: [geminiApiKey],
     cors: true,
@@ -350,7 +490,8 @@ exports.generateWorkoutBlock = onCall({
         daysUntilRace,
         daysSinceRace,
         targetDistance,
-        raceWeatherContext
+        raceWeatherContext,
+        pendingMonthlyRollup
     } = request.data;
 
     const effectiveOpenFlow = Boolean(isOpenFlow || profile?.journeyStatus === 'open_flow' || profile?.primaryGoal === 'open_flow');
@@ -531,7 +672,7 @@ User Profile:
 - Prescriptive Meals Enabled: ${prescriptiveMealsEnabled ? 'Yes' : 'No'}
 ${prescriptiveMealsEnabled ? `- Dietary Preferences/Allergies: ${dietaryNotes}` : ''}
 ${profile?.primaryGoal === 'race' ? `- Target Goal Race Pace: ${profile?.activeAdjustedGoal || 'N/A'} min/mi\n- Target Race Distance: ${resolvedDistance}\n${resolvedTargetDate ? `- Target Race Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}\n` : ''}${profile?.raceWeekNotes ? `- Race Week Commitments/Notes: ${profile.raceWeekNotes}\n` : ''}` : (resolvedTargetDate ? `- Target Milestone Date: ${resolvedTargetDate}${resolvedDaysUntil !== null ? ` (${resolvedDaysUntil} days away)` : ''}${profile?.targetWeight ? `\n- Target Weight Goal: ${profile.targetWeight} lbs` : ''}\n` : (profile?.targetWeight ? `- Target Weight Goal: ${profile.targetWeight} lbs\n` : ''))}- Current Estimated Fitness Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'} min/mi
-${secondaryGoalDirective}${anchorsDirective}${metricsContext}
+${secondaryGoalDirective}${anchorsDirective}${formatCoachMemoryPromptBlock(profile)}${metricsContext}
 Recent Workout History (Last 2 Completed Blocks / Up to 14 Activities):
 ${historyContext}
 
@@ -809,12 +950,17 @@ Return ONLY a valid JSON object matching this exact structure:
             if (!lastWorkout.targetDistance) lastWorkout.targetDistance = raceMiles;
         }
         
+        const newMonthlySummary = pendingMonthlyRollup
+            ? await generateLazyMonthlySummary(geminiApiKey.value(), pendingMonthlyRollup)
+            : null;
+
         return { 
             workouts, 
             blockId,
             blockLengthDays: targetDays,
             strengthGuides: cleanGuides,
-            healthInsights: parsedData.healthInsights || null
+            healthInsights: parsedData.healthInsights || null,
+            newMonthlySummary
         };
     } catch (error) {
         console.error("Error calling Gemini API:", error);
@@ -869,7 +1015,7 @@ The user provides their details:
 - Deep Motivation (Athlete Why): ${profile?.whyMotivation || profile?.why || 'None'}
 ${(profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? `- Ongoing Secondary Focus: ${profile.secondaryGoal.label}${profile.secondaryGoal.notes ? ` (${profile.secondaryGoal.notes})` : ''}\n` : ''}${profile?.targetWeight ? `- Target Weight Goal: ${profile.targetWeight} lbs (Current: ${profile?.weight || 'Unknown'} lbs)\n` : ''}${profile?.primaryGoal === 'race' ? `- Target Distance: ${profile?.dynamicGoalData?.targetDistance || 'N/A'}\n- Target Race Date: ${resolvedMacroTargetDate || 'N/A'}` : (resolvedMacroTargetDate ? `- Target Milestone Date: ${resolvedMacroTargetDate}` : '')}
 ${profile?.primaryGoal === 'recovery' ? `- Nature of Break: ${profile?.dynamicGoalData?.natureOfBreak || 'N/A'}\n- Current Phase: ${profile?.dynamicGoalData?.currentPhase || 'N/A'}` : ''}
-${prevGoalSection}
+${formatCoachMemoryPromptBlock(profile)}${prevGoalSection}
 
 Based on their goal, fitness level, and ${timelineInstruction}, design a high-level Macrocycle training plan.
 CRITICAL MULTI-PHASE REQUIREMENT: You MUST divide the athlete's ${timelineInstruction} into 3 to 4 logical, sequential training phases (e.g. Phase 1: Base Building, Phase 2: Speed Endurance & Threshold, Phase 3: Peak Capacity, Phase 4: Race Taper). DO NOT return only 1 single phase for a multi-week/month goal. The sum of 'expectedDurationWeeks' across all generated phases MUST equal the total timeline weeks.
@@ -1041,7 +1187,7 @@ Athlete Full Context:
 - Available Equipment: ${equipStr}
 - Chronic Limitations: ${p.chronicLimitations || 'None'} | Acute Injuries: ${p.acuteInjuries || 'None'}
 - Ongoing Secondary Goal: ${secGoalStr}
-- User Notes / Request: ${userRequestNotes || 'None'}
+${formatCoachMemoryPromptBlock(p)}- User Notes / Request: ${userRequestNotes || 'None'}
 - Active Flow Surrounding Sessions:
 ${profileContext?.currentBlock ? JSON.stringify(profileContext.currentBlock) : "N/A"}
 ${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent Completed History (last ${Math.min(5, recentHistory.length)}): ${recentHistory.slice(-5).map(h => `${h.workoutTitle} (${h.type}, RPE ${h.rpeScore || h.effortZone || '?'})`).join('; ')}` : ''}
@@ -1183,7 +1329,7 @@ User Profile:
 - Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
 - Ongoing Secondary Goal: ${secGoalStr}
 - Personal Notes: ${profile?.userBaselineNotes || 'None'}
-- Surrounding Flow Schedule:
+${formatCoachMemoryPromptBlock(profile)}- Surrounding Flow Schedule:
 ${blockContextStr}
 ${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent History: ${recentHistory.slice(-5).map(h => `${h.workoutTitle} (${h.type}, RPE ${h.rpeScore || h.effortZone || '?'})`).join('; ')}` : ''}
 
@@ -1209,6 +1355,7 @@ CRITICAL STRUCTURED INTERVAL DIRECTIVE: If generating an interval or tempo worko
 
 Return ONLY a valid JSON object matching exactly this structure without any markdown wrappers or text:
 {
+  "suggestedIssueTrack": { "area": "String (e.g. Left Hamstring)", "recoveryRating": 3, "notes": "Short <=120 char note" } | null (ONLY populate if the athlete explicitly mentions physical pain, tightness, or injury in their request; otherwise MUST be null. Scale: 1=Sharp/can't train, 2=Painful/limited, 3=Nagging, 4=Mild),
   "workout": {
     "id": "${currentWorkout.id}",
     "phaseNumber": ${currentWorkout.phaseNumber || 1},
@@ -1255,6 +1402,7 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
 
         const replacement = parsedData.workout || parsedData;
         return {
+            suggestedIssueTrack: parsedData.suggestedIssueTrack && parsedData.suggestedIssueTrack.area ? parsedData.suggestedIssueTrack : null,
             workout: {
                 ...replacement,
                 id: currentWorkout.id,
@@ -1300,7 +1448,7 @@ Athlete Profile:
 - Equipment: ${equipStr}
 - Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
 - Ongoing Secondary Goal: ${secGoalStr}
-
+${formatCoachMemoryPromptBlock(profile)}
 External Activity Completed Today:
 - Title: "${externalActivity.title || externalActivity.type}"
 - Type: ${externalActivity.type || 'sport'}
@@ -1738,7 +1886,7 @@ ${aspirationalGoal && aspirationalGoal !== abilityPace ? `- Original Aspirationa
 - Dietary Preferences / Allergies: ${dietaryNotes}
 - Other Race-Week Commitments / Notes (e.g., volleyball, travel, work): ${raceNotes || profile?.raceWeekNotes || 'None specified'}
 - Acute Injuries / Limitations: ${profile?.acuteInjuries || 'None'} | ${profile?.chronicLimitations || 'None'}
-
+${formatCoachMemoryPromptBlock(profile)}
 Weather Context:
 ${weatherContext}
 
@@ -1891,7 +2039,7 @@ Athlete Profile Summary:
 - Race: ${profile?.journeyTitle || 'Race'} (${profile?.targetDistance || profile?.dynamicGoalData?.targetDistance || '5K'}) | Current Demonstrated Ability (Anchor Pace): ~${abilityPace}/mi${profile?.activeAdjustedGoal && profile.activeAdjustedGoal !== abilityPace ? ` (Original Aspirational Goal: ${profile.activeAdjustedGoal}/mi — keep splits anchored to ~${abilityPace}/mi)` : ''}
 - Dietary Preferences: ${profile?.dietaryPreferences || 'None'}
 - Current Weather: ${weather?.summaryText || currentPlaybook?.weatherSnapshot?.summaryText || 'N/A'}
-
+${formatCoachMemoryPromptBlock(profile)}
 Current Living Playbook JSON:
 ${JSON.stringify({
     summaryBanner: currentPlaybook?.summaryBanner,
@@ -2070,5 +2218,211 @@ Return ONLY valid JSON matching this exact schema:
     } catch (error) {
         console.error("analyzeRacePerformance error:", error);
         throw new HttpsError("internal", "Could not analyze race performance right now.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// PHASE 3: ALWAYS-ON ASK COACH (Q&A + 1-TAP PLAN PATCHES + 1-TAP ISSUE TRACK)
+// -----------------------------------------------------------------------------
+exports.askCoach = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 60
+}, async (request) => {
+    const { profile, question, activeWorkouts, recentHistory, trainingMetrics, pendingMonthlyRollup } = request.data || {};
+    if (!question || !String(question).trim()) {
+        throw new HttpsError("invalid-argument", "Please provide a question or request for Coach.");
+    }
+
+    const equipStr = Array.isArray(profile?.equipmentList) && profile.equipmentList.length > 0 ? profile.equipmentList.join(", ") : "Bodyweight";
+    const secGoalStr = (profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? profile.secondaryGoal.label : "None";
+    const activeBlockStr = Array.isArray(activeWorkouts) && activeWorkouts.length > 0
+        ? activeWorkouts.map(w => `ID=${w.id} | Day ${w.sequenceOrder}: "${w.workoutTitle}" (type=${w.type}, dur=${w.targetDuration || "?"}m, dist=${w.targetDistance || "N/A"}mi, Z-${w.targetRPE || 2}, ${w.completed ? "DONE" : "UPCOMING"})`).join("\n")
+        : "No active workouts";
+    const recentStr = Array.isArray(recentHistory) && recentHistory.length > 0
+        ? recentHistory.slice(-10).map(h => `[${h.dateExecuted || "?"}] ${h.workoutTitle} (${h.type}${h.actualLoggedDistance ? `, ${h.actualLoggedDistance}mi` : ""}${h.actualLoggedPace ? ` @ ${h.actualLoggedPace}/mi` : ""}, Z-${h.effortZone || h.rpeScore || "?"}${h.userWorkoutNotes ? ` — "${h.userWorkoutNotes}"` : ""})`).join("\n")
+        : "No recent workouts";
+    const consistencyStr = trainingMetrics?.recentJITConsistency
+        ? `${trainingMetrics.recentJITConsistency.score}% (${trainingMetrics.recentJITConsistency.rating})`
+        : "N/A";
+
+    const prompt = `You are the athlete's dedicated, guilt-free YourFlow AI Coach.
+You have full persistent memory of their body, training history, and active Flow. Answer directly, warmly, and concisely (2–4 sentences max) without unnecessary fluff or asking questions already answered in their profile/memory.
+
+ATHLETE PROFILE:
+- Goal Mode: ${profile?.journeyStatus === "open_flow" || profile?.primaryGoal === "open_flow" ? "Open Flow (No Deadline)" : `${profile?.journeyTitle || profile?.primaryGoal || "Fitness"} (${profile?.primaryGoal || "health"})`}
+- Fitness Level: ${profile?.fitnessLevel || "intermediate"} | Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || "N/A"}/mi
+- Schedule: ${profile?.daysAvailable || 4} days/wk, ${profile?.desiredWorkoutLength || 45} mins/day | Equipment: ${equipStr}
+- Athlete Why: ${profile?.whyMotivation || profile?.why || "N/A"}
+- Ongoing Secondary Goal: ${secGoalStr}
+- Flow Consistency: ${consistencyStr}
+${formatCoachMemoryPromptBlock(profile, { includeMonthlyLedger: true })}
+ACTIVE FLOW WORKOUTS:
+${activeBlockStr}
+
+RECENT COMPLETED HISTORY:
+${recentStr}
+
+ATHLETE'S QUESTION / MESSAGE:
+"${String(question).trim().slice(0, 600)}"
+
+STRUCTURED ACTION RULES (User must approve every suggested action with 1 tap — NEVER assume silent writes):
+1. "suggestedIssueTrack": ONLY populate if the athlete explicitly mentions a NEW or worsening physical pain, soreness, tightness, or injury that is worth tracking in My Notebook; otherwise MUST be null. Use the 1-5 Recovery Scale (1=Sharp/can't train, 2=Painful/limited, 3=Nagging/noticeable, 4=Mostly good/mild). Do NOT trigger for normal post-workout fatigue ("legs felt worked").
+2. "suggestedMemoryUpdate": ONLY populate if the athlete shares a DURABLE preference, body history fact, fueling insight, or gear/environment update worth remembering across future months (strictly <= 220 chars). NEVER store one-off schedule events ("I'm busy Thursday" or "played volleyball tonight"). Otherwise MUST be null.
+3. "suggestedPlanPatch": ONLY populate if the athlete asks to adjust/shorten/swap/replace an UPCOMING (not DONE) workout in their Active Flow (or if pain warrants scaling back today's upcoming workout). Choose one action:
+   - "modify_today": Provide targetWorkoutId (exact ID of an UPCOMING workout) AND a complete "replacementWorkout" object preserving that workout's id and sequenceOrder.
+   - "convert_today_recovery": Suggest switching today's upcoming workout to a Recovery Day.
+   - "swap_days": Provide targetWorkoutId (UPCOMING) and integer swapTargetDay (an uncompleted day in Active Flow).
+   Otherwise MUST be null.
+
+Return ONLY valid JSON matching this exact schema (no markdown wrappers):
+{
+  "answer": "String (concise 2-4 sentence coaching response)",
+  "suggestedIssueTrack": { "area": "String", "recoveryRating": 3, "notes": "String (<=120 chars)" } | null,
+  "suggestedMemoryUpdate": { "field": "bodyHistory | fuelAndRecovery | trainingIdentity | gearAndEnvironment | recentFocus", "value": "String (<=220 chars)", "reason": "Short 1-line reason" } | null,
+  "suggestedPlanPatch": {
+    "summary": "Short 1-line description of proposed Flow change",
+    "action": "modify_today | convert_today_recovery | swap_days",
+    "targetWorkoutId": "Exact ID or null",
+    "swapTargetDay": Number | null,
+    "replacementWorkout": {
+      "id": "same id",
+      "sequenceOrder": 1,
+      "workoutTitle": "String",
+      "type": "easy | recovery | walk | bike | swim | strength | yoga | stretching | rest | run",
+      "workoutCategory": "continuous_run | strength | rest | cross_training",
+      "isSpeedWorkout": false,
+      "isBenchmark": false,
+      "targetDistance": null,
+      "targetDuration": 20,
+      "targetRPE": 2,
+      "targetPaceZone": "easy",
+      "targetInstructions": "Under 100 chars",
+      "jitPreparationTip": "Short prep tip",
+      "activities": []
+    } | null
+  } | null
+}`;
+
+    try {
+        const parsed = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
+        const newMonthlySummary = pendingMonthlyRollup
+            ? await generateLazyMonthlySummary(geminiApiKey.value(), pendingMonthlyRollup)
+            : null;
+        return {
+            answer: parsed.answer || "I'm here whenever you need a quick adjustment or second opinion on your Flow.",
+            suggestedIssueTrack: parsed.suggestedIssueTrack && parsed.suggestedIssueTrack.area ? {
+                area: String(parsed.suggestedIssueTrack.area).trim().slice(0, 60),
+                recoveryRating: Math.min(4, Math.max(1, Math.round(Number(parsed.suggestedIssueTrack.recoveryRating) || 3))),
+                notes: String(parsed.suggestedIssueTrack.notes || "").trim().slice(0, 140)
+            } : null,
+            suggestedMemoryUpdate: parsed.suggestedMemoryUpdate && parsed.suggestedMemoryUpdate.field && parsed.suggestedMemoryUpdate.value ? {
+                field: String(parsed.suggestedMemoryUpdate.field).trim(),
+                value: String(parsed.suggestedMemoryUpdate.value).trim().slice(0, 220),
+                reason: String(parsed.suggestedMemoryUpdate.reason || "").trim().slice(0, 120)
+            } : null,
+            suggestedPlanPatch: parsed.suggestedPlanPatch && parsed.suggestedPlanPatch.action ? parsed.suggestedPlanPatch : null,
+            newMonthlySummary
+        };
+    } catch (error) {
+        console.error("askCoach error:", error);
+        throw new HttpsError("internal", "Coach couldn't respond right now.", error.message);
+    }
+});
+
+// -----------------------------------------------------------------------------
+// PHASE 3: GEMINI CONTEXT BRIDGE (IMPORT NOTES / BRAIN DUMP -> NOTEBOOK PREVIEW)
+// -----------------------------------------------------------------------------
+exports.distillCoachNotebookImport = onCall({
+    secrets: [geminiApiKey],
+    cors: true,
+    timeoutSeconds: 60
+}, async (request) => {
+    const { rawNotes, existingMemory, profile } = request.data || {};
+    if (!rawNotes || !String(rawNotes).trim()) {
+        throw new HttpsError("invalid-argument", "Please paste some notes or chat excerpts to import.");
+    }
+
+    const existingSanitized = sanitizeCoachMemory(existingMemory) || {
+        activeIssues: [],
+        recentFocus: "",
+        durableProfile: { bodyHistory: "", fuelAndRecovery: "", trainingIdentity: "", gearAndEnvironment: "" }
+    };
+
+    const prompt = `You are distilling raw athlete notes (e.g., copied from an external Gemini Health Notebook chat or training journal) into a compact, structured YourFlow Coach Notebook.
+
+EXISTING NOTEBOOK (merge and rewrite cleanly in place — preserve useful facts without duplicating):
+${JSON.stringify({
+    activeIssues: existingSanitized.activeIssues,
+    recentFocus: existingSanitized.recentFocus,
+    durableProfile: existingSanitized.durableProfile
+}, null, 2)}
+
+ATHLETE CONTEXT:
+- Fitness Level: ${profile?.fitnessLevel || "intermediate"} | Goal: ${profile?.journeyTitle || profile?.primaryGoal || "Fitness"}
+
+RAW IMPORTED NOTES / CHAT EXCERPT:
+"""
+${String(rawNotes).trim().slice(0, 6000)}
+"""
+
+DISTILLATION RULES:
+1. Extract ONLY durable, coaching-relevant facts into the 4 durableProfile fields (each STRICTLY <= 215 characters, concise and rewritten cleanly):
+   - "bodyHistory": Chronic/recurring body tendencies, injury history, what rehab works.
+   - "fuelAndRecovery": Nutrition habits, stomach tolerances, sleep/hydration patterns, caffeine/gel preferences.
+   - "trainingIdentity": Athletic background, pacing tendencies, mental cues, cross-training preferences.
+   - "gearAndEnvironment": Shoes, hills/track access, home gym gear, weather preferences.
+   Leave any unchanged field as null (do NOT overwrite existing fields with empty strings).
+2. "proposedRecentFocus": Optional <= 230 char current 1-2 week coaching focus, or null if not mentioned.
+3. "proposedIssues": Array (max 3) of CURRENT/ACTIVE physical tweaks or injuries mentioned as bothering the athlete right now (with 1-4 Recovery Scale: 1=Sharp/can't train, 2=Painful/limited, 3=Nagging, 4=Mild). Do NOT include fully healed historical injuries (put those in bodyHistory instead!).
+4. IGNORE one-off past calendar/schedule chatter ("had a meeting Tuesday", "skipped gym last Thursday").
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "summary": "1-sentence summary of what was distilled",
+  "proposedDurableProfile": {
+    "bodyHistory": "String (<=215 chars) or null",
+    "fuelAndRecovery": "String (<=215 chars) or null",
+    "trainingIdentity": "String (<=215 chars) or null",
+    "gearAndEnvironment": "String (<=215 chars) or null"
+  },
+  "proposedRecentFocus": "String (<=230 chars) or null",
+  "proposedIssues": [
+    { "area": "String", "recoveryRating": 3, "notes": "String (<=120 chars)" }
+  ]
+}`;
+
+    try {
+        const parsed = await generateJsonContent(geminiApiKey.value(), {
+            contents: prompt,
+            model: MODEL_FAST,
+            thinkingLevel: "LOW"
+        });
+        const pdp = parsed.proposedDurableProfile || {};
+        const cleanField = (v, max) => (typeof v === "string" && v.trim()) ? v.trim().slice(0, max) : null;
+        return {
+            summary: cleanField(parsed.summary, 180) || "Distilled key coaching takeaways ready for your review.",
+            proposedDurableProfile: {
+                bodyHistory: cleanField(pdp.bodyHistory, 220),
+                fuelAndRecovery: cleanField(pdp.fuelAndRecovery, 220),
+                trainingIdentity: cleanField(pdp.trainingIdentity, 220),
+                gearAndEnvironment: cleanField(pdp.gearAndEnvironment, 220)
+            },
+            proposedRecentFocus: cleanField(parsed.proposedRecentFocus, 240),
+            proposedIssues: Array.isArray(parsed.proposedIssues)
+                ? parsed.proposedIssues.filter(i => i && i.area).slice(0, 3).map(i => ({
+                    area: String(i.area).trim().slice(0, 60),
+                    recoveryRating: Math.min(4, Math.max(1, Math.round(Number(i.recoveryRating) || 3))),
+                    notes: String(i.notes || "").trim().slice(0, 140)
+                }))
+                : []
+        };
+    } catch (error) {
+        console.error("distillCoachNotebookImport error:", error);
+        throw new HttpsError("internal", "Could not distill imported notes right now.", error.message);
     }
 });

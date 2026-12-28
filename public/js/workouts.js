@@ -724,15 +724,15 @@ function renderNextActivityCard() {
                                                 <i class="fa-regular fa-clock text-xs md:text-sm text-indigo-400"></i> ${timeStr}
                                             </span>
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${zoneInfo.bg} ${zoneInfo.color}">Z-${zoneInfo.zone}</span>
-                                            ${nextStep.type === 'rest'
-                                                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30"><i class="fa-solid fa-spa text-[8px]"></i> Recovery Day</span>`
-                                                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 group-hover:bg-indigo-500/25 transition-colors"><i class="fa-solid fa-play text-[8px]"></i> Start Cockpit</span>`}
                                             `;
             })()}
                                     </div>
 
                                     <!-- Workout Title -->
-                                    <h2 class="text-lg md:text-xl font-black text-white tracking-tight leading-snug line-clamp-2" title="${nextStep.workoutTitle}">${nextStep.workoutTitle}</h2>
+                                    <h2 class="text-lg md:text-xl font-black text-white tracking-tight leading-snug flex items-center gap-1.5" title="${nextStep.workoutTitle}">
+                                        <span class="line-clamp-2">${nextStep.workoutTitle}</span>
+                                        <i class="fa-solid fa-chevron-right text-xs text-slate-500 group-hover:text-indigo-300 group-hover:translate-x-0.5 transition-all shrink-0" aria-hidden="true"></i>
+                                    </h2>
                                     ${(() => {
                                         let prescriptionSubtitle = "";
                                         if (nextStep.type === 'rest') {
@@ -800,13 +800,6 @@ function renderNextActivityCard() {
                                     `}
                                 </div>
                             </div>
-
-                            ${nextStep.jitPreparationTip ? `
-                            <div onclick="openPrepTipModal(event, '${nextStep.id}')" class="px-4 py-2 bg-amber-950/20 border-b border-amber-500/15 flex items-center gap-2 text-[11px] text-amber-200/90 hover:bg-amber-950/35 cursor-pointer transition-colors">
-                                <span class="font-extrabold uppercase tracking-wider text-amber-400 text-[9px] shrink-0"><i class="fa-solid fa-fire text-[9px] mr-0.5"></i> Prep:</span>
-                                <span class="truncate text-slate-300">${nextStep.jitPreparationTip}</span>
-                            </div>
-                            ` : ''}
 
                             <!-- Body: Details and Logging -->
                             <div id="card-body-${nextStep.id}" class="p-4 md:p-5 hidden">
@@ -959,6 +952,24 @@ function renderNextActivityCard() {
                                             <div class="w-full mt-1">
                                                 <textarea id="logged-notes-${nextStep.id}" class="w-full bg-slate-900 border border-slate-800 text-slate-200 text-xs p-3 rounded-xl focus:outline-none focus:border-indigo-500 placeholder-slate-600 resize-none h-16" placeholder="Add workout notes or splits...">${nextStep.actualLoggedNotes || ''}</textarea>
                                             </div>
+                                            <!-- Optional Collapsed Tweak Capture (Option B: zero friction on normal workouts) -->
+                                            <div class="w-full mt-1">
+                                                <button type="button" id="log-tweak-toggle-${nextStep.id}" onclick="event.stopPropagation(); const b=document.getElementById('log-tweak-box-${nextStep.id}'); if(b) b.classList.toggle('hidden');"
+                                                    class="text-[11px] font-bold text-amber-300/80 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/25 px-2.5 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-bandage text-[10px]"></i> Feeling a tweak? (Optional)
+                                                </button>
+                                                <div id="log-tweak-box-${nextStep.id}" class="hidden mt-2 p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/30 flex flex-col sm:flex-row gap-2">
+                                                    <input type="text" id="log-tweak-area-${nextStep.id}" maxlength="60" placeholder="Area (e.g., Left Calf, Right Knee)"
+                                                        class="flex-1 bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none">
+                                                    <select id="log-tweak-rating-${nextStep.id}"
+                                                        class="bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2 py-1.5 text-xs text-amber-200 font-bold focus:outline-none cursor-pointer">
+                                                        <option value="4">4/5 — Mild</option>
+                                                        <option value="3" selected>3/5 — Nagging</option>
+                                                        <option value="2">2/5 — Painful</option>
+                                                        <option value="1">1/5 — Can't Train</option>
+                                                    </select>
+                                                </div>
+                                            </div>
                                             ${(nextStep.type !== 'rest' && nextStep.type !== 'strength') || isSpeed ? `
                                             <div class="flex items-center gap-1.5 w-full mt-1">
                                                 <input type="file" id="workout-file-upload-${nextStep.id}" accept=".gpx,.tcx,.json,.txt" class="hidden" onchange="handleWorkoutFileUpload(this, '${nextStep.id}')">
@@ -990,31 +1001,13 @@ function renderNextActivityCard() {
                                 </div>
                             </div>
 
-                            <!-- Quick Adjust Footer Bar -->
-                            <div class="px-4 py-2.5 bg-slate-900/60 border-t border-slate-800/80 flex items-center justify-between gap-2 flex-wrap">
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <button type="button" onclick="event.stopPropagation(); openSwapModifyModal('${nextStep.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-indigo-500/20 text-slate-300 hover:text-indigo-200 border border-slate-700/70 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                        <i class="fa-solid fa-sliders text-[10px]"></i> Swap / Modify
-                                    </button>
-                                    ${nextStep.type !== 'rest' ? `
-                                    <button type="button" onclick="event.stopPropagation(); convertTodayToRecovery()" class="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-teal-500/20 text-slate-300 hover:text-teal-200 border border-slate-700/70 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                        <i class="fa-solid fa-bed text-[10px]"></i> Take Recovery Day
-                                    </button>
-                                    ` : (() => {
-                                        const nextActive = activePhaseWorkouts.find(w => !w.completed && w.type !== 'rest');
-                                        return nextActive ? `
-                                        <button type="button" onclick="event.stopPropagation(); pullWorkoutToToday('${nextActive.id}')" class="px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 hover:text-white border border-teal-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                            <i class="fa-solid fa-bolt text-[10px]"></i> Pull Next Workout
-                                        </button>` : '';
-                                    })()}
-                                    ${nextStep.isRecurringAnchor ? `
-                                    <button type="button" onclick="event.stopPropagation(); handleSkippedAnchorWorkout('${nextStep.id}')" class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 hover:text-amber-200 border border-amber-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                        <i class="fa-solid fa-forward-step text-[10px]"></i> Skipped this week
-                                    </button>
-                                    ` : ''}
-                                </div>
-                                <button type="button" onclick="event.stopPropagation(); openAddActivityModal(${nextStep.sequenceOrder || 1}, { defaultTab: 'log', askCoach: true })" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 hover:text-white border border-indigo-500/30 text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer">
-                                    <i class="fa-solid fa-plus text-[10px]"></i> Did Another Activity?
+                            <!-- Compact 2-Action Footer Bar (Modify | + Other) -->
+                            <div class="px-3.5 py-1.5 bg-slate-900/45 border-t border-slate-800/70 flex items-center justify-between gap-2">
+                                <button type="button" onclick="event.stopPropagation(); openSwapModifyModal('${nextStep.id}')" title="Modify, swap, or take a recovery day" class="px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60 text-[11px] font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                                    <i class="fa-solid fa-sliders text-[10px] text-slate-400"></i> Modify
+                                </button>
+                                <button type="button" onclick="event.stopPropagation(); openAddActivityModal(${nextStep.sequenceOrder || 1}, { defaultTab: 'log', askCoach: true })" title="Log another activity you did today" class="px-2.5 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 hover:text-white border border-indigo-500/25 text-[11px] font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> Other
                                 </button>
                             </div>
                         </div>
@@ -1162,11 +1155,9 @@ function renderNextActivityCard() {
             if (!actItem) return '';
             if (typeof formatTargetDisplay === 'function') {
                 const restStr = actItem.restSeconds ? ` • ${actItem.restSeconds}s rest` : '';
-                const eqStr = (actItem.equipmentRequired && actItem.equipmentRequired !== 'Bodyweight' && actItem.equipmentRequired !== 'None') 
-                    ? ` • ${actItem.equipmentRequired}` : '';
                 const baseStr = formatTargetDisplay(actItem, { includeSets: !isCirc, isCircuit: isCirc, short: false });
                 const suffix = isCirc ? ' per round' : '';
-                return `${baseStr}${suffix}${restStr}${eqStr}`;
+                return `${baseStr}${suffix}${restStr}`;
             }
             let text = (actItem.repsDistanceTime || '').trim();
             if (!text && !actItem.sets) return '';

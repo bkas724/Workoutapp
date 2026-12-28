@@ -117,6 +117,36 @@ function openSwapModifyModal(workoutId) {
             const previewEl = document.getElementById('swap-action-preview');
             if (previewEl) previewEl.classList.add('hidden');
 
+            // Populate 1-tap quick actions (Take Recovery Day / Pull Next Workout / Skip Anchor)
+            const quickHost = document.getElementById('swap-modify-quick-actions');
+            if (quickHost) {
+                const btns = [];
+                if (workout.type !== 'rest') {
+                    btns.push(`
+                        <button type="button" onclick="closeSwapModifyModal(); convertTodayToRecovery();"
+                            class="flex-1 py-2 px-3 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-bed text-[11px]"></i> Take Recovery Day
+                        </button>`);
+                } else {
+                    const nextActive = (activePhaseWorkouts || []).find(w => !w.completed && w.type !== 'rest');
+                    if (nextActive) {
+                        btns.push(`
+                            <button type="button" onclick="closeSwapModifyModal(); pullWorkoutToToday('${nextActive.id}');"
+                                class="flex-1 py-2 px-3 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                                <i class="fa-solid fa-bolt text-[11px]"></i> Pull Next Workout to Today
+                            </button>`);
+                    }
+                }
+                if (workout.isRecurringAnchor) {
+                    btns.push(`
+                        <button type="button" onclick="closeSwapModifyModal(); handleSkippedAnchorWorkout('${workout.id}');"
+                            class="flex-1 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-forward-step text-[11px]"></i> Skip This Week
+                        </button>`);
+                }
+                quickHost.innerHTML = btns.join('');
+            }
+
             renderSwapDayTiles();
 
             switchSwapModalTab('ai');
@@ -636,6 +666,9 @@ async function submitSingleWorkoutModification() {
                     closeSwapModifyModal();
                     renderNextActivityCard();
                     buildActivePhaseHTML();
+                    if (result.data.suggestedIssueTrack && typeof showSwapIssueTrackSuggestion === 'function') {
+                        showSwapIssueTrackSuggestion(result.data.suggestedIssueTrack);
+                    }
                 } else {
                     throw new Error("Invalid response structure from AI Coach.");
                 }

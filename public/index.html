@@ -20,12 +20,12 @@
     <meta name="theme-color" content="#020617">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/utils.js?v=20261221"></script>
+    <script src="js/utils.js?v=20261222"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght::300;400;500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
@@ -177,103 +177,110 @@
                 <i class="fa-solid fa-dumbbell text-xl md:text-2xl"></i>
             </button>
             <button onclick="switchTab('journey')" id="nav-btn-journey"
-                class="flex flex-col items-center gap-1 p-2 text-slate-500 hover:text-indigo-400 transition-colors">
+                class="flex flex-col items-center gap-1 p-2 text-slate-500 hover:text-indigo-400 transition-colors"
+                title="Plan & Goals">
                 <i class="fa-solid fa-route text-xl md:text-2xl"></i>
+            </button>
+            <button onclick="switchTab('coach')" id="nav-btn-coach"
+                class="flex flex-col items-center gap-1 p-2 text-slate-500 hover:text-indigo-400 transition-colors"
+                title="Coach & Notebook">
+                <i class="fa-solid fa-hexagon-nodes-bolt text-xl md:text-2xl"></i>
             </button>
         </div>
     </nav>
 
     <div class="max-w-6xl mx-auto px-4 py-8 pb-24 md:pb-8">
         <header id="journey-header-card"
-            class="tab-content tab-home block relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 p-4 md:p-5 mb-4 border border-slate-800/60 shadow-xl transition-all duration-500">
-            <div
-                class="absolute top-0 right-0 -mt-12 -mr-12 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none">
-            </div>
-            <div
-                class="absolute bottom-0 left-0 -mb-12 -ml-12 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none">
+            class="tab-content tab-home block relative rounded-2xl bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 px-4 py-3 md:px-5 md:py-3.5 mb-3 border border-slate-800/60 shadow-xl transition-all duration-500">
+            <div class="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none">
+                <div class="absolute top-0 right-0 -mt-12 -mr-12 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl"></div>
+                <div class="absolute bottom-0 left-0 -mb-12 -ml-12 w-72 h-72 bg-emerald-500/5 rounded-full blur-3xl"></div>
             </div>
 
-            <!-- Top Control Bar (Flex container - prevents overlaps on mobile) -->
-            <div class="relative z-30 flex items-center justify-between gap-2 mb-4 w-full">
-                <!-- Active Athlete ID Pill -->
-                <div class="flex items-center gap-2">
-                    <span id="active-athlete-id-display"
-                        class="bg-slate-950/80 border border-slate-800 text-slate-100 text-xs font-bold px-2.5 py-1 rounded-full transition-colors font-mono flex items-center gap-1.5"></span>
+            <!-- Compact 2-Column Header (Left: Title + 1-Line Why | Right: Settings Gear over Flow %) -->
+            <div id="header-text-toggle" class="relative z-20 flex items-start justify-between gap-3 w-full">
+                <!-- Left Column: Full Title & Tap-to-Expand Athlete Why -->
+                <div class="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                    <h1 id="plan-title"
+                        class="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent leading-tight">
+                        MyFlow
+                    </h1>
+                    <p id="plan-desc"
+                        onclick="this.classList.toggle('line-clamp-1')"
+                        title="Tap to expand or collapse your Why"
+                        class="text-slate-400 hover:text-slate-300 text-xs sm:text-sm leading-snug line-clamp-1 cursor-pointer transition-colors select-none">
+                        Achieve my goals
+                    </p>
                 </div>
 
-                <!-- Right Controls: Sync Badge (Shown only when syncing/error) + Profile Menu -->
-                <div class="flex items-center gap-2 shrink-0">
-                    <span id="sync-badge" title="Sync Status: Synced"
-                        class="hidden items-center gap-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase transition-all cursor-default">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        <span class="hidden sm:inline">Synced</span>
-                    </span>
+                <!-- Right Column: Settings Gear (Top) stacked over Compact Flow % Badge (Bottom) -->
+                <div class="flex flex-col items-end gap-1.5 shrink-0">
+                    <div class="flex items-center gap-1.5">
+                        <span id="sync-badge" title="Sync Status: Synced"
+                            class="hidden items-center gap-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase transition-all cursor-default">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            <span class="hidden sm:inline">Synced</span>
+                        </span>
 
-                    <div id="header-profile-menu-wrapper" class="relative">
-                        <button id="header-profile-menu-btn" type="button" onclick="toggleHeaderProfileMenu(event)"
-                            class="w-9 h-9 rounded-full bg-slate-950/80 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/40 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shadow-sm"
-                            title="Profile & App Settings" aria-haspopup="true" aria-expanded="false">
-                            <i class="fa-solid fa-user-gear text-sm"></i>
-                        </button>
-                        <div id="header-profile-menu"
-                            class="hidden absolute right-0 mt-2 w-52 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl py-1.5 z-50 backdrop-blur-xl">
-                            <button id="profile-edit-btn" type="button" onclick="closeHeaderProfileMenu(); openProfileModal()"
-                                class="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-indigo-500/15 hover:text-indigo-300 flex items-center gap-2.5 transition-colors cursor-pointer">
-                                <i class="fa-solid fa-pen text-indigo-400 w-4 text-center"></i> Edit Profile & Targets
+                        <div id="header-profile-menu-wrapper" class="relative">
+                            <button id="header-profile-menu-btn" type="button" onclick="toggleHeaderProfileMenu(event)"
+                                class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-950/80 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/40 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shadow-sm"
+                                title="Profile & App Settings" aria-haspopup="true" aria-expanded="false">
+                                <i class="fa-solid fa-user-gear text-xs sm:text-sm"></i>
                             </button>
-                            <button type="button" onclick="closeHeaderProfileMenu(); startAppTour(true)"
-                                class="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 flex items-center gap-2.5 transition-colors cursor-pointer">
-                                <i class="fa-solid fa-compass text-emerald-400 w-4 text-center"></i> Replay App Tour
-                            </button>
-                            <div class="my-1 border-t border-slate-800"></div>
-                            <button type="button" onclick="closeHeaderProfileMenu(); signOut()"
-                                class="w-full px-4 py-2.5 text-left text-xs font-bold text-rose-300 hover:bg-rose-500/15 flex items-center gap-2.5 transition-colors cursor-pointer">
-                                <i class="fa-solid fa-right-from-bracket text-rose-400 w-4 text-center"></i> Sign Out
-                            </button>
-                            <div class="mt-1 pt-2 pb-1.5 px-4 border-t border-slate-800/80 flex items-center justify-between gap-2 select-all">
-                                <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.4.1 • 2026.12.21</span>
-                                <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
+                            <div id="header-profile-menu"
+                                class="hidden absolute right-0 mt-2 w-52 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl py-1.5 z-50 backdrop-blur-xl">
+                                <div class="px-4 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Athlete</span>
+                                    <span id="active-athlete-id-display"
+                                        class="text-xs font-bold text-indigo-300 font-mono truncate"></span>
+                                </div>
+                                <button id="profile-edit-btn" type="button" onclick="closeHeaderProfileMenu(); openProfileModal()"
+                                    class="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-indigo-500/15 hover:text-indigo-300 flex items-center gap-2.5 transition-colors cursor-pointer">
+                                    <i class="fa-solid fa-pen text-indigo-400 w-4 text-center"></i> Edit Profile & Targets
+                                </button>
+                                <button type="button" onclick="closeHeaderProfileMenu(); startAppTour(true)"
+                                    class="w-full px-4 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 flex items-center gap-2.5 transition-colors cursor-pointer">
+                                    <i class="fa-solid fa-compass text-emerald-400 w-4 text-center"></i> Replay App Tour
+                                </button>
+                                <div class="my-1 border-t border-slate-800"></div>
+                                <button type="button" onclick="closeHeaderProfileMenu(); signOut()"
+                                    class="w-full px-4 py-2.5 text-left text-xs font-bold text-rose-300 hover:bg-rose-500/15 flex items-center gap-2.5 transition-colors cursor-pointer">
+                                    <i class="fa-solid fa-right-from-bracket text-rose-400 w-4 text-center"></i> Sign Out
+                                </button>
+                                <div class="mt-1 pt-2 pb-1.5 px-4 border-t border-slate-800/80 flex items-center justify-between gap-2 select-all">
+                                    <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.5.0 • 2026.12.22</span>
+                                    <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
 
-            <!-- Header Content -->
-            <div class="relative z-10">
-                <div id="header-text-toggle" class="space-y-2 w-full">
-                    <div class="flex items-center justify-between gap-3 flex-wrap">
-                        <h1 id="plan-title"
-                            class="text-3xl md:text-4xl lg:text-5xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
-                            MyFlow
-                        </h1>
-                        <button type="button" id="home-start-new-goal-btn" onclick="restartJourney()"
-                            class="hidden items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-[11px] md:text-xs shadow-md shadow-indigo-950/50 border border-indigo-400/30 transition-all cursor-pointer shrink-0 active:scale-95">
-                            <i class="fa-solid fa-bullseye text-[10px]"></i> Start New Goal
-                        </button>
-                    </div>
-                    <div class="flex items-center justify-between gap-3 w-full">
-                        <p id="plan-desc"
-                            class="text-slate-400 text-sm md:text-base leading-relaxed flex-1 min-w-0">
-                            Achieve my goals
-                        </p>
-                        <div id="jit-consistency-badge"
-                            class="flex flex-col items-center justify-center bg-amber-950/60 border border-amber-500/50 px-3 py-1.5 md:px-6 md:py-3.5 lg:px-8 lg:py-4 xl:px-10 xl:py-5 rounded-xl md:rounded-2xl lg:rounded-3xl text-amber-300 shadow-xl shrink-0 text-center cursor-default transition-all duration-300">
-                            <div
-                                class="flex items-center gap-1.5 md:gap-2.5 font-black text-sm md:text-2xl lg:text-3xl xl:text-4xl leading-none">
-                                <i
-                                    class="fa-solid fa-trophy text-amber-400 text-xs md:text-xl lg:text-2xl xl:text-3xl"></i>
-                                <span>100%</span>
-                            </div>
-                            <span
-                                class="text-[9px] md:text-xs lg:text-sm xl:text-base font-extrabold uppercase tracking-wider md:tracking-widest text-amber-400/90 leading-tight mt-0.5 md:mt-1.5"
-                                id="jit-consistency-val">Elite</span>
-                        </div>
+                    <div id="jit-consistency-badge"
+                        class="flex items-center gap-1.5 bg-amber-950/60 border border-amber-500/50 px-2.5 py-1 md:px-3 md:py-1 rounded-xl text-amber-300 shadow-sm shrink-0 cursor-default transition-all duration-300">
+                        <i class="fa-solid fa-trophy text-amber-400 text-[11px] md:text-xs"></i>
+                        <span class="font-black text-xs md:text-sm leading-none">100%</span>
+                        <span class="hidden sm:inline text-[9px] font-extrabold uppercase tracking-wider text-amber-400/90 leading-none" id="jit-consistency-val">Elite</span>
                     </div>
                 </div>
             </div>
 
         </header>
+
+        <!-- Full-Width Start New Goal CTA (Shown strictly in Victory Lap / Goal Complete — vanishes once in a Goal or Open Flow) -->
+        <div class="tab-content tab-home block max-w-4xl mx-auto">
+            <button type="button" id="home-start-new-goal-btn" onclick="restartJourney()"
+                class="hidden w-full mb-3 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-indigo-950/50 border border-indigo-400/30 transition-all cursor-pointer items-center justify-center gap-2 active:scale-[0.99]">
+                <i class="fa-solid fa-bullseye text-xs"></i> Start New Goal <i class="fa-solid fa-arrow-right text-[10px] opacity-80"></i>
+            </button>
+        </div>
+
+        <!-- Proactive 3-5 Day Injury Check-In Banner (1-5 Recovery Scale, honors 1-Banner Launch Budget) -->
+        <div class="tab-content tab-home block max-w-4xl mx-auto">
+            <div id="home-injury-checkin-banner"
+                class="hidden mb-4 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-950/55 via-slate-900 to-slate-900 border border-amber-500/40 shadow-lg transition-all duration-300">
+            </div>
+        </div>
 
         <!-- Home Weight Logging Reminder Banner (Shown when > 2 days since last weight log) -->
         <div class="tab-content tab-home block">
@@ -328,21 +335,6 @@
         </div>
 
         <div id="next-activity-focus" class="tab-content tab-home block mb-6 relative max-w-4xl mx-auto">
-            <div id="jit-consistency-header-bar" class="flex items-center justify-between mb-3 px-1">
-                <div class="flex items-center gap-2">
-                    <span class="text-xs font-extrabold uppercase tracking-widest text-indigo-300">Today's Activity</span>
-                    <span id="todays-flow-completed-badge"
-                        class="hidden text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-0.5 rounded-full items-center">
-                        Completed
-                    </span>
-                </div>
-                <button onclick="event.stopPropagation(); switchTab('checklist');"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 active:scale-95 border border-indigo-500/35 hover:border-indigo-400/50 text-indigo-200 hover:text-white text-xs font-extrabold tracking-wide transition-all shadow-sm cursor-pointer select-none relative z-20"
-                    title="Go to Active Flow to Modify Plan">
-                    <i class="fa-solid fa-arrows-rotate text-[11px] text-indigo-400 pointer-events-none"></i>
-                    <span class="pointer-events-none">Modify Plan</span>
-                </button>
-            </div>
             <div class="relative z-10 w-full">
                 <div id="focus-content" class="w-full">
                     <div class="animate-pulse flex gap-4">
@@ -836,6 +828,208 @@
 
             <div id="race-week-hub-content">
                 <!-- Rendered dynamically by public/js/race-week.js -->
+            </div>
+        </section>
+
+        <!-- ALWAYS-ON COACH TAB (Ask Coach + My Notebook + Gemini Context Bridge) -->
+        <section id="tab-coach"
+            class="tab-content tab-coach hidden mb-6 max-w-4xl mx-auto space-y-4">
+            <!-- Sub-tab Switcher (Ask Coach | My Notebook) -->
+            <div class="bg-slate-900 border border-slate-800 p-1.5 rounded-2xl flex items-center gap-1.5 shadow-lg">
+                <button type="button" id="coach-subtab-ask" onclick="switchCoachSubTab('ask')"
+                    class="flex-1 py-2.5 px-3 rounded-xl text-xs font-black bg-indigo-600 text-white transition-all cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-hexagon-nodes-bolt"></i> Ask Coach
+                </button>
+                <button type="button" id="coach-subtab-notebook" onclick="switchCoachSubTab('notebook')"
+                    class="flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold text-slate-400 hover:text-white transition-all cursor-pointer flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-book-open"></i> My Notebook
+                </button>
+            </div>
+
+            <!-- PANE 1: ASK COACH -->
+            <div id="coach-pane-ask" class="space-y-4">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+                    <!-- Quick Starter Chips -->
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="setAskCoachPrompt('My legs feel sore/tight today — how should I adjust my session?')"
+                            class="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-indigo-500/15 border border-slate-800 hover:border-indigo-500/40 text-[11px] font-bold text-slate-300 hover:text-indigo-200 transition-all cursor-pointer">
+                            <i class="fa-solid fa-bandage text-amber-400 mr-1"></i> Sore / tight today
+                        </button>
+                        <button type="button" onclick="setAskCoachPrompt('I only have 15-20 minutes today. Can you compress today\'s workout?')"
+                            class="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-indigo-500/15 border border-slate-800 hover:border-indigo-500/40 text-[11px] font-bold text-slate-300 hover:text-indigo-200 transition-all cursor-pointer">
+                            <i class="fa-solid fa-stopwatch text-sky-400 mr-1"></i> Short on time (15–20m)
+                        </button>
+                        <button type="button" onclick="setAskCoachPrompt('I\'m traveling with no gym access — adapt today\'s session to bodyweight/running.')"
+                            class="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-indigo-500/15 border border-slate-800 hover:border-indigo-500/40 text-[11px] font-bold text-slate-300 hover:text-indigo-200 transition-all cursor-pointer">
+                            <i class="fa-solid fa-suitcase text-teal-400 mr-1"></i> Travel / no gym
+                        </button>
+                        <button type="button" onclick="setAskCoachPrompt('How is my training trending lately, and what should I focus on next?')"
+                            class="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-indigo-500/15 border border-slate-800 hover:border-indigo-500/40 text-[11px] font-bold text-slate-300 hover:text-indigo-200 transition-all cursor-pointer">
+                            <i class="fa-solid fa-chart-line text-emerald-400 mr-1"></i> How's my training trending?
+                        </button>
+                    </div>
+
+                    <!-- Focused Prompt Box -->
+                    <div class="space-y-2.5">
+                        <textarea id="ask-coach-input" rows="3"
+                            placeholder="Ask about pacing, fueling, recovery, a tweak, or adjusting today's Flow..."
+                            class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl p-3 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none resize-none leading-relaxed"></textarea>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] text-slate-500">Powered by your Coach Notebook, active Flow &amp; recent logs</span>
+                            <button type="button" id="btn-ask-coach-submit" onclick="submitAskCoachQuestion()"
+                                class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-black text-xs shadow-lg shadow-indigo-950/50 transition-all flex items-center gap-2 cursor-pointer shrink-0">
+                                <i class="fa-solid fa-hexagon-nodes-bolt"></i> Ask Coach
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Single-Card Coach Reply -->
+                <div id="ask-coach-response-card" class="hidden bg-slate-900 border border-indigo-500/30 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                    <div id="ask-coach-loading" class="hidden flex items-center gap-3 py-2 text-xs text-indigo-300 font-bold">
+                        <i class="fa-solid fa-circle-notch animate-spin text-indigo-400 text-base"></i>
+                        <span>Coach is reviewing your Flow &amp; Notebook...</span>
+                    </div>
+                    <div id="ask-coach-answer-wrap" class="hidden space-y-3">
+                        <div class="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-indigo-400">
+                            <i class="fa-solid fa-hexagon-nodes-bolt"></i> Coach Reply
+                        </div>
+                        <p id="ask-coach-answer-text" class="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-line"></p>
+                        <div id="ask-coach-action-pills" class="hidden pt-2 border-t border-slate-800/80 flex flex-col gap-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANE 2: MY NOTEBOOK (2-Tier Memory + 1-5 Recovery Scale + Gemini Context Bridge) -->
+            <div id="coach-pane-notebook" class="hidden space-y-4">
+                <!-- Active Tweaks & Injuries -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                            <h3 class="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                                <i class="fa-solid fa-bandage text-amber-400"></i> Active Tweaks &amp; Soreness
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Rate 1–5 anytime. Tapping <strong class="text-emerald-400">5 ✓</strong> clears it automatically.</p>
+                        </div>
+                        <button type="button" id="btn-notebook-add-issue" onclick="openLogIssueModal()"
+                            class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-plus text-[10px]"></i> Log Soreness / Tweak
+                        </button>
+                    </div>
+                    <div id="notebook-active-issues-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- Gemini Context Bridge Bar -->
+                <div class="bg-gradient-to-r from-indigo-950/60 via-slate-900 to-teal-950/40 border border-indigo-500/30 rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="text-xs font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bridge text-teal-400"></i> Gemini Context Bridge
+                        </h3>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Bring notes from external Gemini chats in, or copy your up-to-date Athlete Brief out.</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <button type="button" onclick="openImportNotebookModal()"
+                            class="px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-200 font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-file-import text-indigo-400"></i> Import Notes
+                        </button>
+                        <button type="button" id="btn-copy-athlete-brief" onclick="copyAthleteBriefToClipboard()"
+                            class="px-3 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-200 font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                            <i class="fa-solid fa-copy text-teal-400"></i> Copy Athlete Brief
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Durable Coach Notebook (4 Compact Fields + Recent Focus) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-xs sm:text-sm font-black text-white flex items-center gap-2">
+                                <i class="fa-solid fa-brain text-indigo-400"></i> Durable Coach Context
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Persists across every Goal &amp; Open Flow. Edits auto-save when you leave a box.</p>
+                        </div>
+                        <span id="notebook-save-status" class="hidden text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+                            Saved ✓
+                        </span>
+                    </div>
+
+                    <!-- Recent Focus -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                        <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                            <span class="text-teal-300">Recent Coaching Focus</span>
+                            <span id="nb-recent-focus-count" class="font-mono text-slate-500">0/240</span>
+                        </div>
+                        <textarea id="nb-recent-focus" maxlength="240" rows="2"
+                            oninput="updateNotebookCharCounter('nb-recent-focus', 240)"
+                            onblur="saveDurableProfileFromNotebook()"
+                            placeholder="What are you emphasizing over the next few weeks? (e.g., easy aerobic cadence, protecting hamstring on hills)"
+                            class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-600 focus:outline-none resize-none leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- 4 Durable Profile Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                                <span class="text-rose-300"><i class="fa-solid fa-heart-pulse mr-1"></i> Body &amp; Injury History</span>
+                                <span id="nb-body-history-count" class="font-mono text-slate-500">0/220</span>
+                            </div>
+                            <textarea id="nb-body-history" maxlength="220" rows="3"
+                                oninput="updateNotebookCharCounter('nb-body-history', 220)"
+                                onblur="saveDurableProfileFromNotebook()"
+                                placeholder="Long-term joint quirks, past injuries, asthma, surgeries..."
+                                class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-600 focus:outline-none resize-none leading-relaxed"></textarea>
+                        </div>
+
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                                <span class="text-emerald-300"><i class="fa-solid fa-utensils mr-1"></i> Fuel &amp; Recovery</span>
+                                <span id="nb-fuel-recovery-count" class="font-mono text-slate-500">0/220</span>
+                            </div>
+                            <textarea id="nb-fuel-recovery" maxlength="220" rows="3"
+                                oninput="updateNotebookCharCounter('nb-fuel-recovery', 220)"
+                                onblur="saveDurableProfileFromNotebook()"
+                                placeholder="Pre-run meals that work, dietary patterns, sleep/recovery tendencies..."
+                                class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-600 focus:outline-none resize-none leading-relaxed"></textarea>
+                        </div>
+
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                                <span class="text-indigo-300"><i class="fa-solid fa-person-running mr-1"></i> Training Identity</span>
+                                <span id="nb-training-identity-count" class="font-mono text-slate-500">0/220</span>
+                            </div>
+                            <textarea id="nb-training-identity" maxlength="220" rows="3"
+                                oninput="updateNotebookCharCounter('nb-training-identity', 220)"
+                                onblur="saveDurableProfileFromNotebook()"
+                                placeholder="Athletic background, lifestyle/schedule rhythm, workouts you love or hate..."
+                                class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-600 focus:outline-none resize-none leading-relaxed"></textarea>
+                        </div>
+
+                        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                                <span class="text-amber-300"><i class="fa-solid fa-dumbbell mr-1"></i> Gear &amp; Environment</span>
+                                <span id="nb-gear-env-count" class="font-mono text-slate-500">0/220</span>
+                            </div>
+                            <textarea id="nb-gear-env" maxlength="220" rows="3"
+                                oninput="updateNotebookCharCounter('nb-gear-env', 220)"
+                                onblur="saveDurableProfileFromNotebook()"
+                                placeholder="Home gym setup, local hills/track, treadmill access, climate..."
+                                class="w-full bg-transparent text-xs text-slate-200 placeholder-slate-600 focus:outline-none resize-none leading-relaxed"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Collapsible Monthly Training Ledger -->
+                <details class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg group">
+                    <summary class="flex items-center justify-between cursor-pointer list-none select-none">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-days text-indigo-400 text-xs"></i>
+                            <span class="text-xs font-black text-slate-200">Monthly Training Ledger</span>
+                            <span class="text-[10px] text-slate-500">(Last 12 months guide Coach)</span>
+                        </div>
+                        <i class="fa-solid fa-chevron-down text-xs text-slate-500 group-open:rotate-180 transition-transform"></i>
+                    </summary>
+                    <div id="notebook-monthly-ledger" class="mt-3 pt-3 border-t border-slate-800 space-y-2"></div>
+                </details>
             </div>
         </section>
 
@@ -2888,59 +3082,19 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-2">
-                        <label class="flex items-center justify-between">
-                            <span class="text-slate-500 block">Personal Notes (Constraints/Lifestyle):</span>
-                            <div class="group relative cursor-help">
-                                <i
-                                    class="fa-solid fa-circle-info text-slate-500 hover:text-indigo-400 transition-colors text-sm"></i>
-                                <div
-                                    class="absolute bottom-full right-0 mb-2 w-56 sm:w-64 bg-slate-800 text-slate-200 text-[10px] p-3 rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20 normal-case font-medium leading-relaxed text-left pointer-events-none">
-                                    <div class="absolute -bottom-1 right-2 w-3 h-3 bg-slate-800 rotate-45"></div>
-                                    Tell your AI Coach about your lifestyle, and personal preferences. It uses this
-                                    context to automatically adjust your workout types, intensities, and schedules.
-                                </div>
+                    <div class="col-span-2 border-t border-slate-800/60 pt-3">
+                        <div class="bg-indigo-950/35 border border-indigo-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <span class="text-indigo-300 text-xs font-black block flex items-center gap-1.5">
+                                    <i class="fa-solid fa-book-open"></i> Injuries, Limitations &amp; Coach Notes
+                                </span>
+                                <span class="text-slate-400 text-[10px] block mt-0.5">Tracked with the 1–5 Recovery Scale &amp; persistent memory in Coach ➔ My Notebook.</span>
                             </div>
-                        </label>
-                        <textarea id="modal-baseline-notes"
-                            placeholder="e.g. Former college athlete returning after a year off. I have young kids, so I need morning workouts."
-                            class="w-full h-16 mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-indigo-500 resize-none"></textarea>
-                    </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-2">
-                        <label class="flex items-center justify-between">
-                            <span class="text-slate-500 block">Chronic Limitations (Long-term):</span>
-                            <div class="group relative cursor-help">
-                                <i
-                                    class="fa-solid fa-circle-info text-slate-500 hover:text-indigo-400 transition-colors text-sm"></i>
-                                <div
-                                    class="absolute bottom-full right-0 mb-2 w-56 sm:w-64 bg-slate-800 text-slate-200 text-[10px] p-3 rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20 normal-case font-medium leading-relaxed text-left pointer-events-none">
-                                    <div class="absolute -bottom-1 right-2 w-3 h-3 bg-slate-800 rotate-45"></div>
-                                    Log long-term or permanent conditions here (e.g. chronic knee pain, asthma, prior
-                                    surgeries). The AI will constantly adapt every phase around these.
-                                </div>
-                            </div>
-                        </label>
-                        <textarea id="modal-chronic-limitations"
-                            placeholder="e.g. History of shin splints, or bad right knee..."
-                            class="w-full h-16 mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-indigo-500 resize-none"></textarea>
-                    </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-2">
-                        <label class="flex items-center justify-between">
-                            <span class="text-slate-500 block">Acute Injuries (Short-term):</span>
-                            <div class="group relative cursor-help">
-                                <i
-                                    class="fa-solid fa-circle-info text-slate-500 hover:text-indigo-400 transition-colors text-sm"></i>
-                                <div
-                                    class="absolute bottom-full right-0 mb-2 w-56 sm:w-64 bg-slate-800 text-slate-200 text-[10px] p-3 rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20 normal-case font-medium leading-relaxed text-left pointer-events-none">
-                                    <div class="absolute -bottom-1 right-2 w-3 h-3 bg-slate-800 rotate-45"></div>
-                                    Log temporary tweaks or sickness here (e.g. rolled ankle, fighting a cold). The AI
-                                    will adjust your immediate workouts, and you can clear this once healed.
-                                </div>
-                            </div>
-                        </label>
-                        <textarea id="modal-acute-injuries"
-                            placeholder="e.g. Tweaked my ankle yesterday, keep impact low for now..."
-                            class="w-full h-16 mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+                            <button type="button" onclick="closeProfileModal(); switchTab('coach', 'notebook');"
+                                class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-[11px] transition-all cursor-pointer flex items-center gap-1.5">
+                                Open Notebook <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="col-span-2 border-t border-slate-800/60 pt-3">
                         <span class="text-slate-500 block mb-2 text-[10px] uppercase font-bold tracking-wider">App
@@ -3080,7 +3234,7 @@
                 </div>
                 <div class="mt-3 pt-2.5 border-t border-slate-800/50 flex items-center justify-center gap-2 text-[10px] text-slate-500 font-mono">
                     <span>YourFlow</span>
-                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.4.1 • 2026.12.21</span>
+                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.5.0 • 2026.12.22</span>
                     <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                 </div>
             </div>
@@ -3381,21 +3535,23 @@
                     <i class="fa-solid fa-sliders"></i>
                 </div>
                 <div>
-                    <h2 class="text-xl font-black uppercase tracking-wider text-white">Modify or Swap Workout</h2>
-                    <p id="swap-modify-subtitle" class="text-xs text-slate-400">Adapt today's activity or change its
-                        position</p>
+                    <h2 class="text-lg font-black uppercase tracking-wider text-white">Modify Activity</h2>
+                    <p id="swap-modify-subtitle" class="text-xs text-slate-400">Adapt, swap, or take a recovery day</p>
                 </div>
             </div>
+
+            <!-- 1-Tap Quick Actions (Take Recovery Day / Pull Next / Skip Anchor) -->
+            <div id="swap-modify-quick-actions" class="flex flex-wrap gap-2 empty:hidden"></div>
 
             <!-- Tab Navigation -->
             <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800 gap-1 text-xs font-bold">
                 <button id="swap-tab-ai" onclick="switchSwapModalTab('ai')"
                     class="flex-1 py-2 rounded-lg bg-indigo-600 text-white transition-all cursor-pointer">
-                    ❔Ask Coach to Modify
+                    <i class="fa-solid fa-hexagon-nodes-bolt mr-1"></i> Ask Coach
                 </button>
                 <button id="swap-tab-order" onclick="switchSwapModalTab('order')"
                     class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition-all cursor-pointer">
-                    🔄 Swap workouts
+                    <i class="fa-solid fa-arrows-left-right mr-1"></i> Swap Day
                 </button>
             </div>
 
@@ -4235,24 +4391,25 @@
     </div>
     <script src="js/pace-math.js?v=20261201"></script>
     <script src="js/gatekeeper.js"></script>
-    <script src="js/schedule.js?v=20261218"></script>
-    <script src="js/pace-volume.js?v=20261216"></script>
+    <script src="js/schedule.js?v=20261228b"></script>
+    <script src="js/coach-memory.js?v=20261222"></script>
+    <script src="js/pace-volume.js?v=20261228"></script>
     <script src="js/timeline.js?v=20261219"></script>
-    <script src="js/workout-logging.js?v=20261201"></script>
-    <script src="js/timer-utils.js"></script>
-    <script src="js/workout-cockpit.js"></script>
-    <script src="js/workouts.js?v=20261218"></script>
+    <script src="js/workout-logging.js?v=20261222"></script>
+    <script src="js/timer-utils.js?v=20261228"></script>
+    <script src="js/workout-cockpit.js?v=20261228c"></script>
+    <script src="js/workouts.js?v=20261228c"></script>
     <script src="js/strength-guides.js"></script>
-    <script src="js/profile-settings.js?v=20261221"></script>
-    <script src="js/weight-tracking.js?v=20261214"></script>
-    <script src="js/phase-generation.js?v=20261219b"></script>
+    <script src="js/profile-settings.js?v=20261222"></script>
+    <script src="js/weight-tracking.js?v=20261222"></script>
+    <script src="js/phase-generation.js?v=20261222"></script>
     <script src="js/gpx-handlers.js"></script>
     <script src="js/timeline-utils.js"></script>
     <script src="js/loaders.js"></script>
     <script src="js/schedule-modals.js?v=20261214"></script>
     <script src="js/calendar-export.js?v=20261201"></script>
-    <script src="js/race-week.js?v=20261214"></script>
-    <script src="js/onboarding.js?v=20261221"></script>
+    <script src="js/race-week.js?v=20261222"></script>
+    <script src="js/onboarding.js?v=20261228c"></script>
     <script src="js/dev-simulator.js?v=20261201"></script>
     <!-- Pace Breakdown Modal -->
     <div id="pace-breakdown-modal"
@@ -4626,6 +4783,143 @@
                     Wrap Up &amp; View Goal Summary
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Explicit "+ Log Soreness / Tweak" Modal (1-5 Recovery Scale) -->
+    <div id="log-issue-modal"
+        class="fixed inset-0 z-[80] hidden flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-bandage text-amber-400"></i> Log Soreness / Tweak
+                </h3>
+                <button type="button" onclick="closeLogIssueModal()" class="text-slate-400 hover:text-white cursor-pointer p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Body Area</label>
+                    <div class="flex flex-wrap gap-1.5 mb-2">
+                        <button type="button" onclick="selectLogIssueAreaChip('Knee')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Knee</button>
+                        <button type="button" onclick="selectLogIssueAreaChip('Calf / Achilles')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Calf / Achilles</button>
+                        <button type="button" onclick="selectLogIssueAreaChip('Hamstring')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Hamstring</button>
+                        <button type="button" onclick="selectLogIssueAreaChip('Hip / Glute')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Hip / Glute</button>
+                        <button type="button" onclick="selectLogIssueAreaChip('Foot / Shin')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Foot / Shin</button>
+                        <button type="button" onclick="selectLogIssueAreaChip('Lower Back')" class="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-slate-300 cursor-pointer">Back</button>
+                    </div>
+                    <input type="text" id="log-issue-area" maxlength="60" placeholder="e.g., Left Hamstring, Right Knee..."
+                        class="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">How Does It Feel Right Now? (5 = Healed)</label>
+                    <input type="hidden" id="log-issue-rating" value="3">
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <button type="button" data-score="1" onclick="selectLogIssueRating(1)" class="log-issue-rating-pill py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 text-center cursor-pointer">
+                            <span class="block text-xs font-black text-rose-400">1</span>
+                            <span class="block text-[9px] text-slate-400">Can't Train</span>
+                        </button>
+                        <button type="button" data-score="2" onclick="selectLogIssueRating(2)" class="log-issue-rating-pill py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 text-center cursor-pointer">
+                            <span class="block text-xs font-black text-orange-400">2</span>
+                            <span class="block text-[9px] text-slate-400">Painful</span>
+                        </button>
+                        <button type="button" data-score="3" onclick="selectLogIssueRating(3)" class="log-issue-rating-pill py-2 px-1 rounded-xl border border-amber-500/60 bg-amber-500/20 text-amber-300 text-center cursor-pointer">
+                            <span class="block text-xs font-black">3</span>
+                            <span class="block text-[9px] text-slate-300">Nagging</span>
+                        </button>
+                        <button type="button" data-score="4" onclick="selectLogIssueRating(4)" class="log-issue-rating-pill py-2 px-1 rounded-xl border border-slate-800 bg-slate-950 text-center cursor-pointer">
+                            <span class="block text-xs font-black text-sky-400">4</span>
+                            <span class="block text-[9px] text-slate-400">Mild</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Quick Note (Optional)</label>
+                    <input type="text" id="log-issue-notes" maxlength="140" placeholder="e.g., Tight on hills, okay at easy pace..."
+                        class="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none">
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2">
+                <button type="button" onclick="submitLogIssueModal()"
+                    class="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all cursor-pointer">
+                    Save to My Notebook
+                </button>
+                <button type="button" onclick="closeLogIssueModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gemini Context Bridge: Import Notes / Brain Dump Modal -->
+    <div id="import-notebook-modal"
+        class="fixed inset-0 z-[80] hidden flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="bg-slate-900 border border-indigo-500/35 rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
+                <div>
+                    <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-file-import text-indigo-400"></i> Import Notes / Brain Dump
+                    </h3>
+                    <p class="text-[11px] text-slate-400">Paste from a Gemini Health Notebook or brain dump — you confirm before anything saves.</p>
+                </div>
+                <button type="button" onclick="closeImportNotebookModal()" class="text-slate-400 hover:text-white cursor-pointer p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="overflow-y-auto space-y-3 pr-1 flex-1">
+                <textarea id="import-notebook-raw-text" rows="5"
+                    placeholder="Paste durable preferences, injury history, fueling notes, or takeaways from your external Gemini chats..."
+                    class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none resize-none leading-relaxed"></textarea>
+
+                <button type="button" id="btn-distill-notebook-import" onclick="runDistillNotebookImport()"
+                    class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs transition-all flex items-center justify-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-hexagon-nodes-bolt"></i> Distill &amp; Preview Updates
+                </button>
+
+                <div id="import-notebook-preview-wrap" class="hidden space-y-2.5 pt-2 border-t border-slate-800">
+                    <p id="import-notebook-summary" class="text-xs font-bold text-indigo-200"></p>
+                    <div id="import-notebook-preview-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-800 shrink-0">
+                <button type="button" id="btn-apply-notebook-import" onclick="applyImportedNotebookSelection()"
+                    class="hidden flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-all cursor-pointer">
+                    <i class="fa-solid fa-check mr-1"></i> Save Checked Items to Notebook
+                </button>
+                <button type="button" onclick="closeImportNotebookModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Option B Floating Confirmation Toast (After AI Swap / Emergency Adapt) -->
+    <div id="coach-issue-suggestion-toast"
+        class="hidden fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[85] w-[92%] max-w-md bg-slate-900/95 border border-amber-500/45 rounded-2xl p-3.5 shadow-2xl backdrop-blur-xl space-y-2.5">
+        <div class="flex items-start gap-2.5">
+            <span class="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center text-xs shrink-0">
+                <i class="fa-solid fa-bandage"></i>
+            </span>
+            <p id="coach-issue-toast-text" class="text-xs text-slate-200 font-semibold leading-snug flex-1"></p>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+            <button type="button" onclick="dismissToastIssueTrack()"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[11px] cursor-pointer">
+                No Thanks
+            </button>
+            <button type="button" onclick="acceptToastIssueTrack()"
+                class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer">
+                + Track in My Notebook
+            </button>
         </div>
     </div>
 </body>

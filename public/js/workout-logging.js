@@ -59,6 +59,10 @@ function submitWorkout(activityId, isBenchmark, defaultType, cbElement) {
             const completionDate = (loggedDateEl && loggedDateEl.value) ? loggedDateEl.value : new Date().toISOString().split('T')[0];
             const notesEl = document.getElementById(`logged-notes-${activityId}`);
             const notesVal = (notesEl && notesEl.value.trim() !== '') ? notesEl.value.trim() : null;
+            const tweakAreaEl = document.getElementById(`log-tweak-area-${activityId}`);
+            const tweakRatingEl = document.getElementById(`log-tweak-rating-${activityId}`);
+            const tweakAreaVal = tweakAreaEl ? tweakAreaEl.value.trim() : '';
+            const tweakRatingVal = tweakRatingEl ? (parseInt(tweakRatingEl.value, 10) || 3) : 3;
 
             const workoutDocRef = db.collection("users").doc(userId).collection("active_phase").doc(activityId);
 
@@ -140,6 +144,13 @@ function submitWorkout(activityId, isBenchmark, defaultType, cbElement) {
                 console.log("Workout metrics synced to cloud.");
                 lastUploadedWorkoutFile = null;
                 const loggedWorkout = Array.isArray(activePhaseWorkouts) ? activePhaseWorkouts.find(w => w.id === activityId) : null;
+                if (tweakAreaVal && typeof upsertActiveIssue === 'function') {
+                    upsertActiveIssue({
+                        area: tweakAreaVal,
+                        recoveryRating: tweakRatingVal,
+                        notes: `Noted after ${(loggedWorkout && loggedWorkout.workoutTitle) || defaultType || 'workout'}`
+                    });
+                }
                 if (loggedWorkout && loggedWorkout.isRaceDay && typeof openJourneyGraduationModal === 'function') {
                     setTimeout(() => openJourneyGraduationModal({ racePaceLogged: paceStr }), 600);
                 }

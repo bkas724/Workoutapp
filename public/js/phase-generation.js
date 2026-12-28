@@ -250,6 +250,9 @@ async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile, g
         userBaselineNotes: userProfile?.userBaselineNotes,
         chronicLimitations: userProfile?.chronicLimitations,
         acuteInjuries: userProfile?.acuteInjuries,
+        coachMemory: typeof buildCoachMemoryPayloadForAI === 'function'
+            ? buildCoachMemoryPayloadForAI(userProfile)
+            : (userProfile?.coachMemory || null),
         emergencyOverrideNotes: userProfile?.emergencyOverrideNotes,
         gatewayOverrideNotes: (gatewayOverrideNotes || userProfile?.gatewayOverrideNotes || "").trim() || null,
         prescriptiveMeals: userProfile?.prescriptiveMeals,
@@ -365,6 +368,11 @@ async function submitEmergencyAdaptation() {
                     acuteInjuries: newAcute, // Save the appended acute injury
                     journeyComments: `Adapted plan dynamically. Notes: "${notes}".`
                 });
+
+                if (notes && typeof showSwapIssueTrackSuggestion === 'function') {
+                    const candidateArea = notes.split(/[.,;!]/)[0].trim().slice(0, 45) || 'Recent Tweak';
+                    showSwapIssueTrackSuggestion({ area: candidateArea, recoveryRating: 2, notes: notes.slice(0, 140) });
+                }
 
                 console.log("Emergency adaptation applied via AI.");
                 setTimeout(() => {
@@ -789,6 +797,9 @@ async function proceedToNextPhase() {
                 // Call Firebase Cloud Function to generate AI workouts BEFORE wiping
                 let nextWorkouts = [];
                 try {
+                    const pendingMonthlyRollup = typeof computePendingMonthlyRollup === 'function'
+                        ? computePendingMonthlyRollup(userProfileData, typeof cachedHistoryWorkouts !== 'undefined' ? cachedHistoryWorkouts : cleanHistory)
+                        : null;
                     const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
                     const aiResult = await generateWorkoutBlock({
                         phaseIndex: isOpenFlowMode ? 1 : nextPhaseIndex,
@@ -803,8 +814,12 @@ async function proceedToNextPhase() {
                         scheduledAnchors: scheduledAnchors,
                         daysUntilRace: blockConfig.daysUntilRace,
                         targetDistance: cleanProfile.targetDistance,
-                        raceWeatherContext: weatherSummary
+                        raceWeatherContext: weatherSummary,
+                        pendingMonthlyRollup: pendingMonthlyRollup
                     });
+                    if (aiResult?.data?.newMonthlySummary && typeof persistMonthlySummaryIfReturned === 'function') {
+                        await persistMonthlySummaryIfReturned(aiResult.data.newMonthlySummary);
+                    }
                     nextWorkouts = aiResult.data.workouts || [];
                     const strengthGuides = aiResult.data.strengthGuides || [];
                     const healthInsights = aiResult.data.healthInsights || null;
@@ -1040,6 +1055,9 @@ async function executeAIBlockRegeneration() {
                 const nowApp = typeof getAppNow === 'function' ? getAppNow() : new Date();
                 const scheduledAnchors = projectAnchorsForBlock(userProfileData?.recurringAnchors || [], nowApp, 7, skippedRegenAnchors);
 
+                const pendingMonthlyRollup = typeof computePendingMonthlyRollup === 'function'
+                    ? computePendingMonthlyRollup(userProfileData, typeof cachedHistoryWorkouts !== 'undefined' ? cachedHistoryWorkouts : cleanHistory)
+                    : null;
                 const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
                 const aiResult = await generateWorkoutBlock({
                     phaseIndex: isOpenFlowMode ? 1 : currentPhaseIndex,
@@ -1047,8 +1065,12 @@ async function executeAIBlockRegeneration() {
                     history: cleanHistory,
                     trainingMetrics: trainingMetrics,
                     isOpenFlow: isOpenFlowMode,
-                    scheduledAnchors: scheduledAnchors
+                    scheduledAnchors: scheduledAnchors,
+                    pendingMonthlyRollup: pendingMonthlyRollup
                 });
+                if (aiResult?.data?.newMonthlySummary && typeof persistMonthlySummaryIfReturned === 'function') {
+                    await persistMonthlySummaryIfReturned(aiResult.data.newMonthlySummary);
+                }
 
                 const newWorkouts = aiResult.data.workouts || [];
                 const strengthGuides = aiResult.data.strengthGuides || [];
@@ -1129,6 +1151,9 @@ async function generateOpenFlowBlock(steeringFocus = 'balanced', skippedAnchorId
         const nowApp = typeof getAppNow === 'function' ? getAppNow() : new Date();
         const scheduledAnchors = projectAnchorsForBlock(userProfileData?.recurringAnchors || [], nowApp, 7, skippedAnchorIds);
 
+        const pendingMonthlyRollup = typeof computePendingMonthlyRollup === 'function'
+            ? computePendingMonthlyRollup(userProfileData, typeof cachedHistoryWorkouts !== 'undefined' ? cachedHistoryWorkouts : cleanHistory)
+            : null;
         const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
         const aiResult = await generateWorkoutBlock({
             phaseIndex: 1,
@@ -1140,8 +1165,12 @@ async function generateOpenFlowBlock(steeringFocus = 'balanced', skippedAnchorId
             isBridgeBlock: false,
             isOpenFlow: true,
             openFlowFocus: steeringFocus || 'balanced',
-            scheduledAnchors: scheduledAnchors
+            scheduledAnchors: scheduledAnchors,
+            pendingMonthlyRollup: pendingMonthlyRollup
         });
+        if (aiResult?.data?.newMonthlySummary && typeof persistMonthlySummaryIfReturned === 'function') {
+            await persistMonthlySummaryIfReturned(aiResult.data.newMonthlySummary);
+        }
 
         const nextWorkouts = aiResult?.data?.workouts || [];
         const strengthGuides = aiResult?.data?.strengthGuides || [];

@@ -2,8 +2,8 @@
 // APP VERSION & ENVIRONMENT STAMP (Single Source of Truth)
 // Bump YOURFLOW_APP_VERSION / YOURFLOW_BUILD_TAG on each release
 // -----------------------------------------------------------------------------
-window.YOURFLOW_APP_VERSION = 'v3.4.1';
-window.YOURFLOW_BUILD_TAG = '2026.12.21';
+window.YOURFLOW_APP_VERSION = 'v3.5.0';
+window.YOURFLOW_BUILD_TAG = '2026.12.22';
 
 function hydrateAppVersionLabels() {
     const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -179,7 +179,7 @@ function submitSpeedWorkout(stepId, subId, isBenchmark) {
     updateStageProgress();
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, subTab) {
     document.querySelectorAll('.tab-content').forEach(el => {
         el.classList.add('hidden');
         el.classList.remove('block');
@@ -202,8 +202,18 @@ function switchTab(tabId) {
 
     if (tabId === 'race-week' && typeof renderRaceWeekHub === 'function') {
         renderRaceWeekHub();
-    } else if (tabId === 'home' && typeof syncRaceWeekNavAndBanners === 'function') {
-        syncRaceWeekNavAndBanners();
+    } else if (tabId === 'coach') {
+        if (typeof renderCoachNotebook === 'function' && typeof userProfileData !== 'undefined') {
+            renderCoachNotebook(userProfileData);
+        }
+        if (subTab && typeof switchCoachSubTab === 'function') {
+            switchCoachSubTab(subTab);
+        }
+    } else if (tabId === 'home') {
+        if (typeof syncRaceWeekNavAndBanners === 'function') syncRaceWeekNavAndBanners();
+        if (typeof renderHomeInjuryCheckInBanner === 'function' && typeof userProfileData !== 'undefined') {
+            renderHomeInjuryCheckInBanner(userProfileData);
+        }
     }
 
     const header = document.getElementById('journey-header-card');
@@ -330,7 +340,7 @@ function initMotivationPopup(forceShow = false) {
             const el = document.getElementById(id);
             return el && !el.classList.contains('hidden');
         };
-        if (isVisible('race-week-entry-banner') || isVisible('race-day-live-checklist-container') || isVisible('home-weight-reminder-banner')) {
+        if (isVisible('race-week-entry-banner') || isVisible('race-day-live-checklist-container') || isVisible('home-injury-checkin-banner') || isVisible('home-weight-reminder-banner')) {
             return;
         }
     }

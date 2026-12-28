@@ -286,7 +286,7 @@ function jumpToCockpitExercise(stepId, targetIdx) {
 }
 
 /**
- * Reset Active Timer / Re-do current exercise
+ * Reset Active Timer / Re-do current hold (preserves current side on per-side holds)
  */
 function resetActiveCockpitTimer(stepId) {
     const state = window.workoutCockpitState[stepId];
@@ -297,10 +297,6 @@ function resetActiveCockpitTimer(stepId) {
     }
 
     state.isTransitioning = false;
-    if (state.sideState[state.activeIdx]) {
-        state.sideState[state.activeIdx] = 1;
-    }
-
     renderCockpitHeroStage(stepId);
 }
 
@@ -389,7 +385,7 @@ function renderCockpitHeroStage(stepId) {
         if (isPerSide && currentSide === 2) {
             interactionHtml = `
                 <div class="flex flex-col items-center gap-4 my-2 w-full">
-                    <button onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, true, 2)" style="font-size: clamp(1.1rem, min(2.5vw, 2.8vh), 1.65rem); padding: clamp(0.85rem, 1.8vh, 1.35rem) clamp(2rem, 3.5vw, 3.5rem);" class="w-full sm:w-auto rounded-3xl border-2 border-indigo-500 bg-indigo-600 hover:bg-indigo-500 text-white font-black flex items-center justify-center gap-3.5 transition-all shadow-[0_0_30px_rgba(99,102,241,0.5)] active:scale-95 cursor-pointer">
+                    <button id="cockpit-start-hold-btn-${stepId}" onclick="startCockpitTimedHold('${stepId}', ${state.activeIdx}, ${act.targetValue}, true, 2)" style="font-size: clamp(1.1rem, min(2.5vw, 2.8vh), 1.65rem); padding: clamp(0.85rem, 1.8vh, 1.35rem) clamp(2rem, 3.5vw, 3.5rem);" class="w-full sm:w-auto rounded-3xl border-2 border-indigo-500 bg-indigo-600 hover:bg-indigo-500 text-white font-black flex items-center justify-center gap-3.5 transition-all shadow-[0_0_30px_rgba(99,102,241,0.5)] active:scale-95 cursor-pointer">
                         <i class="fa-solid fa-play text-indigo-200 text-base sm:text-lg"></i> Start Side 2 (${act.targetValue}s)
                     </button>
                     <div id="cockpit-hold-timer-${stepId}" class="hidden flex-col items-center w-full"></div>
@@ -457,12 +453,12 @@ function renderCockpitHeroStage(stepId) {
                 ${eqStr}
             </div>
 
-            <!-- Open Form Tip -->
+            <!-- Subtle Form Tip (Tap to expand if long) -->
             ${cueText ? `
-            <div class="my-1 px-3.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs sm:text-sm text-slate-300 flex items-start justify-center gap-2 shadow-inner max-w-md">
-                <i class="fa-regular fa-lightbulb text-amber-400 text-xs shrink-0 mt-0.5"></i>
-                <span class="leading-relaxed font-medium text-left">${cueText}</span>
-            </div>
+            <button type="button" onclick="this.querySelector('.cockpit-cue-text').classList.toggle('line-clamp-2')" class="my-0.5 px-2.5 py-1 rounded-lg hover:bg-slate-800/40 text-xs sm:text-sm text-slate-400 flex items-start justify-center gap-1.5 max-w-md transition-colors cursor-pointer" title="Tap to expand or collapse tip">
+                <i class="fa-regular fa-lightbulb text-amber-400/80 text-[11px] shrink-0 mt-0.5"></i>
+                <span class="cockpit-cue-text line-clamp-2 leading-snug font-medium text-left">${cueText}</span>
+            </button>
             ` : ''}
 
             <!-- Primary Interactive Stage -->
@@ -487,7 +483,7 @@ function handleCockpitActivityFinished(stepId, actIdx) {
     const coolIndices = getCoolActivityIndices(state);
 
     if (!state.isCircuit || state.circuitRounds <= 1) {
-        // LINEAR WORKOUT: Simple linear progression
+        // LINEAR WORKOUT: Always transition through a rest card showing UP NEXT before the next exercise
         let nextUncompleted = -1;
         for (let i = 0; i < state.activities.length; i++) {
             if (!state.completedActivities.has(i)) {
@@ -496,9 +492,13 @@ function handleCockpitActivityFinished(stepId, actIdx) {
             }
         }
         if (nextUncompleted !== -1) {
-            state.activeIdx = nextUncompleted;
+            const isPrepOrCool = prepIndices.includes(actIdx) || coolIndices.includes(actIdx);
+            const restSec = isPrepOrCool ? 15 : getDeterministicRestSeconds(state, act);
+            const nextAct = state.activities[nextUncompleted];
+            startCockpitTransitionTimer(stepId, restSec, nextAct ? nextAct.name : 'Next Exercise', nextUncompleted);
+        } else {
+            renderCockpitHeroStage(stepId);
         }
-        renderCockpitHeroStage(stepId);
         renderCockpitPlaylist(stepId);
         updateCockpitProgressBar(stepId);
         return;
@@ -515,8 +515,8 @@ function handleCockpitActivityFinished(stepId, actIdx) {
         // 1. WARMUP PHASE (Outside circuit loop)
         const uncompletedPrep = prepIndices.find(idx => !state.completedActivities.has(idx));
         if (uncompletedPrep !== undefined) {
-            state.activeIdx = uncompletedPrep;
-            renderCockpitHeroStage(stepId);
+            const nextAct = state.activities[uncompletedPrep];
+            startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Next Warm-up', uncompletedPrep);
         } else {
             // Warmup finished -> Transition into Circuit Round 1!
             const firstWorkIdx = workIndices[0] !== undefined ? workIndices[0] : 0;
@@ -536,7 +536,7 @@ function handleCockpitActivityFinished(stepId, actIdx) {
         } else {
             // All work activities completed for THIS round!
             if (state.currentCircuitRound < state.circuitRounds) {
-                // Post-Round Recovery (60s Rest)
+                // Post-Round Recovery (Rest between rounds)
                 renderCockpitRoundRecovery(stepId);
             } else {
                 // Final round finished! Check if there are cool-down activities
@@ -554,8 +554,8 @@ function handleCockpitActivityFinished(stepId, actIdx) {
         // 3. COOLDOWN PHASE (Outside circuit loop)
         const uncompletedCool = coolIndices.find(idx => !state.completedActivities.has(idx));
         if (uncompletedCool !== undefined) {
-            state.activeIdx = uncompletedCool;
-            renderCockpitHeroStage(stepId);
+            const nextAct = state.activities[uncompletedCool];
+            startCockpitTransitionTimer(stepId, 15, nextAct ? nextAct.name : 'Next Cool-down', uncompletedCool);
         } else {
             // Entire workout complete!
             renderCockpitHeroStage(stepId);
@@ -567,8 +567,184 @@ function handleCockpitActivityFinished(stepId, actIdx) {
 }
 
 /**
+ * =========================================================================
+ * RADIAL TICK TIMER DIAL (Clock-Bezel Style)
+ * Fixed 60-tick seamless clock bezel that unshades discrete ticks clockwise
+ * from 12 o'clock based on the exact fractional elapsed time (e.g. 1/4s per
+ * tick on a 15s timer, 1/2s per tick on 30s, 1s per tick on 60s).
+ * =========================================================================
+ */
+const COCKPIT_DIAL_TICKS = 60;
+
+function formatCockpitTimerValue(sec) {
+    const safeSec = Math.max(0, Math.round(sec));
+    const m = Math.floor(safeSec / 60);
+    const s = safeSec % 60;
+    return m > 0 ? `${m}:${s < 10 ? '0' + s : s}` : `${s}`;
+}
+
+function formatCockpitTotalLabel(sec) {
+    const safeSec = Math.max(1, Math.round(sec));
+    const m = Math.floor(safeSec / 60);
+    const s = safeSec % 60;
+    if (m === 0) return `${s}s`;
+    return s === 0 ? `${m}m` : `${m}m ${s}s`;
+}
+
+function getCockpitTickCount() {
+    return COCKPIT_DIAL_TICKS;
+}
+
+function getCockpitLitTickCount(elapsedFraction, totalTicks = COCKPIT_DIAL_TICKS) {
+    const clamped = Math.min(1, Math.max(0, Number(elapsedFraction) || 0));
+    if (clamped >= 1) return 0;
+    const elapsedTicks = Math.min(totalTicks, Math.floor(clamped * totalTicks));
+    return Math.max(0, totalTicks - elapsedTicks);
+}
+
+function getCockpitAccentTheme(accent) {
+    if (accent === 'amber') {
+        return {
+            litColor: '#fbbf24',
+            urgentColor: '#fb7185',
+            pausedColor: 'rgba(251, 191, 36, 0.45)',
+            dimColor: 'rgba(148, 163, 184, 0.16)',
+            glow: 'drop-shadow(0 0 14px rgba(245, 158, 11, 0.22))',
+            iconClass: 'text-amber-400',
+            textClass: 'text-amber-100'
+        };
+    }
+    return {
+        litColor: '#818cf8',
+        urgentColor: '#fbbf24',
+        pausedColor: 'rgba(129, 140, 248, 0.45)',
+        dimColor: 'rgba(148, 163, 184, 0.16)',
+        glow: 'drop-shadow(0 0 14px rgba(99, 102, 241, 0.24))',
+        iconClass: 'text-indigo-400',
+        textClass: 'text-white'
+    };
+}
+
+function buildCockpitTicksMarkup(totalTicks, litCount, theme, isUrgent, isPaused) {
+    const cx = 80;
+    const cy = 80;
+    const rInner = 61;
+    const rOuter = 71;
+    const strokeWidth = 2.0;
+    const elapsedCount = Math.max(0, totalTicks - litCount);
+    const activeStroke = isPaused ? theme.pausedColor : (isUrgent ? theme.urgentColor : theme.litColor);
+
+    let lines = '';
+    for (let i = 0; i < totalTicks; i++) {
+        // Start cleanly at 12 o'clock (-90 deg) and progress clockwise
+        const angleRad = ((i / totalTicks) * 360 - 90) * (Math.PI / 180);
+        const cosA = Math.cos(angleRad);
+        const sinA = Math.sin(angleRad);
+        const x1 = (cx + rInner * cosA).toFixed(2);
+        const y1 = (cy + rInner * sinA).toFixed(2);
+        const x2 = (cx + rOuter * cosA).toFixed(2);
+        const y2 = (cy + rOuter * sinA).toFixed(2);
+        const isLit = i >= elapsedCount;
+        lines += `<line data-tick-idx="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${isLit ? activeStroke : theme.dimColor}" stroke-width="${strokeWidth}" stroke-linecap="round" />`;
+    }
+    return lines;
+}
+
+function renderCockpitTickDialHtml(dialId, durationSec, accent = 'indigo', sizeClamp = 'clamp(132px, min(32vw, 22vh), 172px)', stepId = '') {
+    const theme = getCockpitAccentTheme(accent);
+    const totalTicks = COCKPIT_DIAL_TICKS;
+    const ticksMarkup = buildCockpitTicksMarkup(totalTicks, totalTicks, theme, false, false);
+    const formattedInitial = formatCockpitTimerValue(durationSec);
+    const totalLabel = formatCockpitTotalLabel(durationSec);
+
+    return `
+        <div id="${dialId}"
+             data-accent="${accent}"
+             data-tick-count="${totalTicks}"
+             data-last-lit="${totalTicks}"
+             data-last-fraction="0"
+             data-last-sec="${Math.round(durationSec)}"
+             data-total-sec="${Math.round(durationSec)}"
+             data-paused="false"
+             style="width: ${sizeClamp}; height: ${sizeClamp};"
+             class="relative flex items-center justify-center shrink-0 cursor-pointer group select-none"
+             title="Tap to pause or resume"
+             onclick="event.stopPropagation(); toggleCockpitTimer('${stepId}', '${dialId}');">
+            <svg class="w-full h-full overflow-visible" style="filter: ${theme.glow};" viewBox="0 0 160 160">
+                <!-- Clean matte inner circular face (Clock aesthetic) -->
+                <circle cx="80" cy="80" r="53" fill="#111827" stroke="rgba(148, 163, 184, 0.16)" stroke-width="1" />
+                <!-- Seamless 60-tick radial bezel starting at 12 o'clock -->
+                <g id="${dialId}-ticks">
+                    ${ticksMarkup}
+                </g>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4">
+                <span id="${dialId}-total" class="text-[10px] sm:text-[11px] font-semibold text-slate-400/90 tracking-wide leading-none mb-1">${totalLabel}</span>
+                <span id="${dialId}-text" style="font-size: clamp(1.85rem, min(5.5vw, 4.2vh), 2.75rem); font-variant-numeric: tabular-nums;" class="font-extrabold ${theme.textClass} tracking-tight leading-none">${formattedInitial}</span>
+                <span id="${dialId}-status" class="mt-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${theme.iconClass} opacity-80 group-hover:opacity-100 transition-opacity">
+                    <i id="${dialId}-icon" class="fa-solid fa-pause text-[10px]"></i>
+                </span>
+            </div>
+        </div>
+    `;
+}
+
+function updateCockpitTickDial(dialId, remainingSec, elapsedFraction, totalDuration, forcePaint = false) {
+    const dialEl = document.getElementById(dialId);
+    if (!dialEl) return;
+
+    const accent = dialEl.dataset.accent || 'indigo';
+    const theme = getCockpitAccentTheme(accent);
+    const isPaused = dialEl.dataset.paused === 'true';
+    const safeTotal = Math.max(1, Math.round(totalDuration || Number(dialEl.dataset.totalSec) || 1));
+    const safeRemaining = Math.max(0, Math.round(remainingSec));
+    const safeFraction = Math.min(1, Math.max(0, Number(elapsedFraction) || 0));
+
+    const totalTicks = COCKPIT_DIAL_TICKS;
+    const litCount = safeRemaining <= 0 ? 0 : getCockpitLitTickCount(safeFraction, totalTicks);
+
+    const isUrgent = safeRemaining > 0 && safeRemaining <= 3 && safeTotal > 5;
+    const strokeMode = isPaused ? 'paused' : (isUrgent ? 'urgent' : 'normal');
+    const prevSec = Number(dialEl.dataset.lastSec);
+    const prevLit = Number(dialEl.dataset.lastLit);
+    const prevTotal = Number(dialEl.dataset.totalSec);
+    const prevMode = dialEl.dataset.strokeMode || 'normal';
+
+    dialEl.dataset.lastFraction = String(safeFraction);
+
+    if (prevSec !== safeRemaining) {
+        const textEl = document.getElementById(`${dialId}-text`);
+        if (textEl) textEl.textContent = formatCockpitTimerValue(safeRemaining);
+        dialEl.dataset.lastSec = String(safeRemaining);
+    }
+
+    if (prevTotal !== safeTotal) {
+        const totalEl = document.getElementById(`${dialId}-total`);
+        if (totalEl) totalEl.textContent = formatCockpitTotalLabel(safeTotal);
+        dialEl.dataset.totalSec = String(safeTotal);
+    }
+
+    const ticksGroup = document.getElementById(`${dialId}-ticks`);
+    if (!ticksGroup) return;
+
+    if (forcePaint || prevLit !== litCount || prevMode !== strokeMode) {
+        const elapsedCount = Math.max(0, totalTicks - litCount);
+        const activeStroke = isPaused ? theme.pausedColor : (isUrgent ? theme.urgentColor : theme.litColor);
+        const lines = ticksGroup.children;
+        for (let i = 0; i < lines.length; i++) {
+            const desiredStroke = i >= elapsedCount ? activeStroke : theme.dimColor;
+            if (lines[i].getAttribute('stroke') !== desiredStroke) {
+                lines[i].setAttribute('stroke', desiredStroke);
+            }
+        }
+        dialEl.dataset.lastLit = String(litCount);
+        dialEl.dataset.strokeMode = strokeMode;
+    }
+}
+
+/**
  * Start Inter-Activity Transition Rest Timer (15s Default)
- * Eye-Level "UP NEXT" Preview Card on Top, Timer in Center, Thumb Controls on Bottom
+ * Eye-Level "UP NEXT" Preview Card on Top, Radial Tick Timer in Center, Clean Thumb Controls on Bottom
  */
 function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, badgeText) {
     const state = window.workoutCockpitState[stepId];
@@ -577,7 +753,8 @@ function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, bad
 
     state.isTransitioning = true;
     const nextAct = state.activities[nextIdx];
-    
+    const dialId = `cockpit-trans-dial-${stepId}`;
+
     const nextTargetDisplay = (nextAct && typeof formatTargetDisplay === 'function')
         ? formatTargetDisplay(nextAct, { includeSets: !state.isCircuit, isCircuit: state.isCircuit, short: false })
         : (nextAct?.repsDistanceTime || '');
@@ -585,57 +762,38 @@ function startCockpitTransitionTimer(stepId, durationSec, nextName, nextIdx, bad
     const nextEq = nextAct && nextAct.equipmentRequired && nextAct.equipmentRequired !== 'Bodyweight' && nextAct.equipmentRequired !== 'None'
         ? ` • ${nextAct.equipmentRequired}` : '';
 
-    const badgeLabel = badgeText || 'Quick Rest & Transition';
-
     stage.innerHTML = `
-        <div class="flex flex-col items-center text-center p-3 sm:p-5 animate-fade-in w-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
+        <div class="flex flex-col items-center text-center px-3 py-2 sm:p-4 animate-fade-in w-full my-auto gap-3 sm:gap-4 max-w-md mx-auto">
             <!-- Prominent UP NEXT Preview Card (Top Eye-Scan Zone) -->
-            <div class="w-full bg-slate-950/80 border border-indigo-500/30 rounded-2xl p-3 sm:p-3.5 shadow-lg flex flex-col items-center gap-0.5">
-                <span class="text-[10px] sm:text-xs font-bold text-indigo-400 uppercase tracking-wider">Up Next</span>
-                <h3 style="font-size: clamp(1.25rem, min(3.8vw, 3.5vh), 2rem);" class="font-black text-white tracking-tight leading-tight">
+            <div class="w-full bg-slate-950/75 border border-slate-800/90 rounded-2xl px-4 py-3 shadow-md flex flex-col items-center gap-0.5">
+                <span class="text-[10px] sm:text-xs font-bold text-indigo-400 uppercase tracking-widest">Up Next</span>
+                <h3 style="font-size: clamp(1.2rem, min(3.6vw, 3.3vh), 1.85rem);" class="font-black text-white tracking-tight leading-tight">
                     ${nextAct ? nextAct.name : nextName}
                 </h3>
-                <span class="text-xs sm:text-sm text-slate-300 font-semibold mt-0.5">
+                ${(nextTargetDisplay || nextEq) ? `
+                <span class="text-xs sm:text-sm text-slate-400 font-semibold mt-0.5">
                     ${nextTargetDisplay}${nextEq}
-                </span>
+                </span>` : ''}
             </div>
 
-            <!-- 3. Central 15s Countdown Ring (Tap to Play/Pause) -->
-            <div style="width: clamp(95px, min(22vw, 16vh), 135px); height: clamp(95px, min(22vw, 16vh), 135px);" class="relative flex items-center justify-center shrink-0 cursor-pointer group my-0.5" onclick="event.stopPropagation(); toggleCockpitTimer('${stepId}', 'cockpit-trans-icon-${stepId}');">
-                <svg class="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_20px_rgba(99,102,241,0.4)]" viewBox="0 0 36 36">
-                    <path class="text-slate-800" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                    <path id="cockpit-trans-ring-${stepId}" class="text-indigo-400 transition-all duration-200" stroke-dasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span id="cockpit-trans-text-${stepId}" style="font-size: clamp(2rem, min(6vw, 4.5vh), 3.25rem);" class="font-black text-white font-mono tracking-tight leading-none">${durationSec}</span>
-                    <i id="cockpit-trans-icon-${stepId}" class="fa-solid fa-pause text-[11px] text-indigo-400 opacity-80 mt-0.5"></i>
-                </div>
-            </div>
+            <!-- Central Radial Tick Countdown Dial (Tap to Play/Pause) -->
+            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(136px, min(32vw, 22vh), 172px)', stepId)}
 
-            <!-- 4. Action Controls (Natural Thumb Zone) -->
-            <div class="flex items-center justify-center gap-3 w-full mt-0.5">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" style="font-size: clamp(0.85rem, min(1.8vw, 2vh), 1.15rem); padding: clamp(0.5rem, 1.2vh, 0.75rem) clamp(1rem, 2vw, 1.75rem);" class="bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-extrabold transition-all shadow-md active:scale-95 cursor-pointer">
+            <!-- Action Controls (Clean, Non-Wrapping Thumb Zone) -->
+            <div class="flex items-center justify-center gap-3 w-full">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-12 px-5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
                     +15s
                 </button>
-                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" style="font-size: clamp(0.95rem, min(2vw, 2.2vh), 1.25rem); padding: clamp(0.65rem, 1.4vh, 0.95rem) clamp(1.5rem, 2.8vw, 2.25rem);" class="bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-2xl shadow-[0_0_20px_rgba(99,102,241,0.45)] transition-all flex items-center gap-2 cursor-pointer active:scale-95">
-                    <i class="fa-solid fa-play text-xs"></i> Start ${nextAct ? nextAct.name : 'Next'}
+                <button onclick="skipCockpitTransition('${stepId}', ${nextIdx})" class="h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-play text-xs"></i> Start Now
                 </button>
             </div>
         </div>
     `;
 
     window.workoutTimer.start(durationSec,
-        (remainingSec, fraction) => {
-            const textEl = document.getElementById(`cockpit-trans-text-${stepId}`);
-            const ringEl = document.getElementById(`cockpit-trans-ring-${stepId}`);
-            if (textEl) {
-                const m = Math.floor(remainingSec / 60);
-                const s = remainingSec % 60;
-                textEl.innerText = m > 0 ? `${m}:${s < 10 ? '0' + s : s}` : s;
-            }
-            if (ringEl) {
-                ringEl.setAttribute('stroke-dasharray', `${fraction * 100}, 100`);
-            }
+        (remainingSec, fraction, totalSec) => {
+            updateCockpitTickDial(dialId, remainingSec, fraction, totalSec || durationSec);
         },
         () => {
             skipCockpitTransition(stepId, nextIdx);
@@ -658,8 +816,8 @@ function skipCockpitTransition(stepId, nextIdx) {
 }
 
 /**
- * Render Post-Round Recovery Stage (60s Rest between rounds)
- * Eye-Level "UP NEXT" Preview Card on Top, Timer in Center, Thumb Controls on Bottom
+ * Render Post-Round Recovery Stage (Rest between circuit rounds)
+ * Eye-Level "UP NEXT" Preview Card on Top, Radial Tick Timer in Center, Clean Thumb Controls on Bottom
  */
 function renderCockpitRoundRecovery(stepId) {
     const state = window.workoutCockpitState[stepId];
@@ -670,7 +828,8 @@ function renderCockpitRoundRecovery(stepId) {
     const workIndices = getWorkActivityIndices(state);
     const firstWorkAct = workIndices.length > 0 ? state.activities[workIndices[0]] : null;
     const nextActName = firstWorkAct ? firstWorkAct.name : 'Circuit';
-    
+    const dialId = `cockpit-circuit-dial-${stepId}`;
+
     const nextTargetDisplay = (firstWorkAct && typeof formatTargetDisplay === 'function')
         ? formatTargetDisplay(firstWorkAct, { includeSets: !state.isCircuit, isCircuit: state.isCircuit, short: false })
         : (firstWorkAct?.repsDistanceTime || '');
@@ -682,59 +841,37 @@ function renderCockpitRoundRecovery(stepId) {
     const roundRestDuration = getDeterministicRoundRestSeconds(state);
 
     stage.innerHTML = `
-        <div class="flex flex-col items-center text-center p-3 sm:p-5 animate-fade-in w-full my-auto gap-2 sm:gap-2.5 max-w-md mx-auto">
-            <!-- Round Complete Badge -->
-            <span class="text-[11px] sm:text-xs font-black text-amber-400 uppercase tracking-widest bg-amber-500/10 border border-amber-500/30 px-3.5 py-1 rounded-xl shadow-sm">
-                Round ${state.currentCircuitRound} Complete
-            </span>
-
-            <!-- 2. Prominent UP NEXT Preview Card (Top Eye-Scan Zone) -->
-            <div class="w-full bg-slate-950/80 border border-amber-500/30 rounded-2xl p-3 sm:p-3.5 shadow-lg flex flex-col items-center gap-0.5">
-                <span class="text-[10px] sm:text-xs font-bold text-amber-400 uppercase tracking-wider">Up Next</span>
-                <h3 style="font-size: clamp(1.25rem, min(3.8vw, 3.5vh), 2rem);" class="font-black text-white tracking-tight leading-tight">
+        <div class="flex flex-col items-center text-center px-3 py-2 sm:p-4 animate-fade-in w-full my-auto gap-3 sm:gap-3.5 max-w-md mx-auto">
+            <!-- Prominent UP NEXT Preview Card -->
+            <div class="w-full bg-slate-950/75 border border-amber-500/25 rounded-2xl px-4 py-3 shadow-md flex flex-col items-center gap-0.5">
+                <span class="text-[10px] sm:text-xs font-bold text-amber-400 uppercase tracking-widest">Round ${state.currentCircuitRound} Done • Up Next</span>
+                <h3 style="font-size: clamp(1.2rem, min(3.6vw, 3.3vh), 1.85rem);" class="font-black text-white tracking-tight leading-tight">
                     Round ${state.currentCircuitRound + 1}: ${nextActName}
                 </h3>
-                <span class="text-xs sm:text-sm text-slate-300 font-semibold mt-0.5">
+                ${(nextTargetDisplay || nextEq) ? `
+                <span class="text-xs sm:text-sm text-slate-400 font-semibold mt-0.5">
                     ${nextTargetDisplay}${nextEq}
-                </span>
+                </span>` : ''}
             </div>
 
-            <!-- 3. Central 60s Countdown Ring (Tap to Play/Pause) -->
-            <div style="width: clamp(100px, min(24vw, 17vh), 140px); height: clamp(100px, min(24vw, 17vh), 140px);" class="relative flex items-center justify-center shrink-0 cursor-pointer group my-0.5" onclick="event.stopPropagation(); toggleCockpitTimer('${stepId}', 'cockpit-circuit-icon-${stepId}');">
-                <svg class="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_20px_rgba(245,158,11,0.35)]" viewBox="0 0 36 36">
-                    <path class="text-slate-800" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                    <path id="cockpit-circuit-ring-${stepId}" class="text-amber-400 transition-all duration-200" stroke-dasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span id="cockpit-circuit-text-${stepId}" style="font-size: clamp(2rem, min(6vw, 4.5vh), 3.5rem);" class="font-black text-white font-mono tracking-tight leading-none">${roundRestDuration}</span>
-                    <i id="cockpit-circuit-icon-${stepId}" class="fa-solid fa-pause text-[11px] text-amber-400 opacity-80 mt-0.5"></i>
-                </div>
-            </div>
+            <!-- Central Radial Tick Countdown Dial (Tap to Play/Pause) -->
+            ${renderCockpitTickDialHtml(dialId, roundRestDuration, 'amber', 'clamp(136px, min(32vw, 22vh), 172px)', stepId)}
 
-            <!-- 4. Controls (Natural Thumb Zone) -->
-            <div class="flex items-center justify-center gap-3 w-full mt-0.5">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" style="font-size: clamp(0.85rem, min(1.8vw, 2vh), 1.15rem); padding: clamp(0.5rem, 1.2vh, 0.75rem) clamp(1rem, 2vw, 1.75rem);" class="bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-extrabold transition-all shadow-md active:scale-95 cursor-pointer">
+            <!-- Controls (Clean, Non-Wrapping Thumb Zone) -->
+            <div class="flex items-center justify-center gap-3 w-full">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="h-12 px-5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0">
                     +15s
                 </button>
-                <button onclick="advanceCircuitRound('${stepId}')" style="font-size: clamp(0.95rem, min(2vw, 2.2vh), 1.25rem); padding: clamp(0.65rem, 1.4vh, 0.95rem) clamp(1.5rem, 2.8vw, 2.25rem);" class="bg-indigo-600 hover:bg-indigo-500 text-white font-black rounded-2xl shadow-[0_0_25px_rgba(99,102,241,0.5)] transition-all flex items-center gap-2 cursor-pointer active:scale-95">
-                    <i class="fa-solid fa-play text-sm"></i> Start Round ${state.currentCircuitRound + 1}
+                <button onclick="advanceCircuitRound('${stepId}')" class="h-12 px-6 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm rounded-full shadow-[0_0_20px_rgba(99,102,241,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 whitespace-nowrap">
+                    <i class="fa-solid fa-play text-xs"></i> Start Round ${state.currentCircuitRound + 1}
                 </button>
             </div>
         </div>
     `;
 
     window.workoutTimer.start(roundRestDuration,
-        (remainingSec, fraction) => {
-            const textEl = document.getElementById(`cockpit-circuit-text-${stepId}`);
-            const ringEl = document.getElementById(`cockpit-circuit-ring-${stepId}`);
-            if (textEl) {
-                const m = Math.floor(remainingSec / 60);
-                const s = remainingSec % 60;
-                textEl.innerText = m > 0 ? `${m}:${s < 10 ? '0' + s : s}` : s;
-            }
-            if (ringEl) {
-                ringEl.setAttribute('stroke-dasharray', `${fraction * 100}, 100`);
-            }
+        (remainingSec, fraction, totalSec) => {
+            updateCockpitTickDial(dialId, remainingSec, fraction, totalSec || roundRestDuration);
         },
         () => {
             advanceCircuitRound(stepId);
@@ -774,87 +911,68 @@ function handleCockpitSetClick(stepId, actIdx, setIdx) {
         handleCockpitActivityFinished(stepId, actIdx);
     } else {
         const restSec = getDeterministicRestSeconds(state, act);
-        startCockpitRestTimer(stepId, actIdx, setIdx, restSec);
         renderCockpitHeroStage(stepId);
         renderCockpitPlaylist(stepId);
         updateCockpitProgressBar(stepId);
+        startCockpitRestTimer(stepId, actIdx, setIdx, restSec);
     }
 }
 
 /**
- * Start Inter-Set Rest Countdown with Large Fluid Timer Ring (3-Column layout)
+ * Start Inter-Set Rest Countdown with Clean Radial Tick Dial (3-Column layout)
  */
 function startCockpitRestTimer(stepId, actIdx, currentSetIdx, durationSec) {
     const state = window.workoutCockpitState[stepId];
     const act = state ? state.activities[actIdx] : null;
     if (!act || !window.workoutTimer) return;
 
-    setTimeout(() => {
-        const restBox = document.getElementById(`cockpit-rest-box-${stepId}`);
-        if (!restBox) return;
+    const restBox = document.getElementById(`cockpit-rest-box-${stepId}`);
+    if (!restBox) return;
 
-        const nextSetNum = currentSetIdx + 2;
-        const eqLabel = act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None'
-            ? ` • ${act.equipmentRequired}` : '';
+    const nextSetNum = currentSetIdx + 2;
+    const eqLabel = act.equipmentRequired && act.equipmentRequired !== 'Bodyweight' && act.equipmentRequired !== 'None'
+        ? ` • ${act.equipmentRequired}` : '';
+    const dialId = `cockpit-rest-dial-${stepId}`;
 
-        restBox.innerHTML = `
-            <div class="flex flex-col items-center gap-2.5 p-3 sm:p-4 bg-slate-950/90 rounded-3xl border border-slate-800/80 shadow-2xl w-full max-w-sm sm:max-w-md">
-                <!-- Top Runway Badge (Eye-Level) -->
-                <div style="font-size: clamp(0.8rem, min(1.8vw, 2vh), 1rem);" class="font-bold text-indigo-200 text-center tracking-tight bg-indigo-950/60 border border-indigo-500/40 px-3.5 py-1.5 rounded-xl w-full shadow-sm">
-                    Next: Set ${nextSetNum}${eqLabel}
+    restBox.innerHTML = `
+        <div class="flex flex-col items-center gap-2.5 w-full max-w-sm pt-1">
+            <!-- Subtle Runway Label -->
+            <span class="text-[11px] sm:text-xs font-bold text-indigo-300/90 uppercase tracking-wider">
+                Rest • Next: Set ${nextSetNum}${eqLabel}
+            </span>
+
+            <!-- Clean 3-Column Balanced Layout: [+15s / Reset] [Radial Tick Dial] [Done] -->
+            <div class="flex items-center justify-center gap-5 sm:gap-7 w-full">
+                <div class="flex flex-col items-center gap-2.5 shrink-0">
+                    <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-12 h-12 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
+                        +15s
+                    </button>
+                    <button onclick="event.stopPropagation(); startCockpitRestTimer('${stepId}', ${actIdx}, ${currentSetIdx}, ${durationSec});" class="w-12 h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Restart Rest Timer">
+                        <i class="fa-solid fa-rotate-left text-xs"></i>
+                    </button>
                 </div>
 
-                <!-- 3-Column Balanced Layout: [Left Stack: +15s & Reset] [Center: Timer Ring] [Right: Check Done] -->
-                <div class="flex items-center justify-between w-full px-2">
-                    <div class="flex flex-col items-center gap-2 shrink-0">
-                        <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-11 h-11 sm:w-12 sm:h-12 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-2xl font-black text-xs transition-all shadow-md flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
-                            +15s
-                        </button>
-                        <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="w-11 h-11 sm:w-12 sm:h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-2xl font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Reset Timer">
-                            <i class="fa-solid fa-rotate-left text-xs"></i>
-                        </button>
-                    </div>
+                ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(132px, min(32vw, 21vh), 166px)', stepId)}
 
-                    <div style="width: clamp(105px, min(26vw, 18vh), 145px); height: clamp(105px, min(26vw, 18vh), 145px);" class="relative flex items-center justify-center shrink-0 cursor-pointer group" onclick="event.stopPropagation(); toggleCockpitTimer('${stepId}', 'cockpit-rest-icon-${stepId}');">
-                        <svg class="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_15px_rgba(99,102,241,0.4)]" viewBox="0 0 36 36">
-                            <path class="text-slate-800" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                            <path id="cockpit-rest-ring-${stepId}" class="text-indigo-500 transition-all duration-200" stroke-dasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                        </svg>
-                        <div class="absolute inset-0 flex flex-col items-center justify-center">
-                            <span id="cockpit-rest-text-${stepId}" style="font-size: clamp(2rem, min(6.5vw, 4.8vh), 3.5rem);" class="font-black text-white font-mono tracking-tight leading-none">${durationSec}</span>
-                            <i id="cockpit-rest-icon-${stepId}" class="fa-solid fa-pause text-[11px] text-indigo-400 opacity-80 mt-1"></i>
-                        </div>
-                    </div>
-
-                    <div class="flex items-center justify-center shrink-0">
-                        <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 sm:w-14 sm:h-26 bg-emerald-600 hover:bg-emerald-500 text-white rounded-3xl font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.4)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Done / Next Set">
-                            <i class="fa-solid fa-check text-xl sm:text-2xl"></i>
-                        </button>
-                    </div>
+                <div class="flex items-center justify-center shrink-0">
+                    <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 bg-emerald-600/95 hover:bg-emerald-500 text-white rounded-full font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Done / Next Set">
+                        <i class="fa-solid fa-check text-lg sm:text-xl"></i>
+                    </button>
                 </div>
             </div>
-        `;
-        restBox.classList.remove('hidden');
-        restBox.classList.add('flex');
+        </div>
+    `;
+    restBox.classList.remove('hidden');
+    restBox.classList.add('flex');
 
-        window.workoutTimer.start(durationSec,
-            (remainingSec, fraction) => {
-                const textEl = document.getElementById(`cockpit-rest-text-${stepId}`);
-                const ringEl = document.getElementById(`cockpit-rest-ring-${stepId}`);
-                if (textEl) {
-                    const m = Math.floor(remainingSec / 60);
-                    const s = remainingSec % 60;
-                    textEl.innerText = m > 0 ? `${m}:${s < 10 ? '0' + s : s}` : s;
-                }
-                if (ringEl) {
-                    ringEl.setAttribute('stroke-dasharray', `${fraction * 100}, 100`);
-                }
-            },
-            () => {
-                renderCockpitHeroStage(stepId);
-            }
-        );
-    }, 50);
+    window.workoutTimer.start(durationSec,
+        (remainingSec, fraction, totalSec) => {
+            updateCockpitTickDial(dialId, remainingSec, fraction, totalSec || durationSec);
+        },
+        () => {
+            renderCockpitHeroStage(stepId);
+        }
+    );
 }
 
 /**
@@ -870,31 +988,24 @@ function startCockpitTimedHold(stepId, actIdx, durationSec, isPerSide, sideNum) 
     const timerBox = document.getElementById(`cockpit-hold-timer-${stepId}`);
     if (!timerBox) return;
 
+    const dialId = `cockpit-hold-dial-${stepId}`;
+
     timerBox.innerHTML = `
-        <div class="flex items-center justify-between p-3 sm:p-4 bg-slate-950/90 rounded-3xl border border-slate-800/80 shadow-2xl w-full max-w-sm sm:max-w-md px-3 sm:px-4">
-            <div class="flex flex-col items-center gap-2 shrink-0">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-11 h-11 sm:w-12 sm:h-12 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-2xl font-black text-xs transition-all shadow-md flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
+        <div class="flex items-center justify-center gap-5 sm:gap-7 w-full max-w-sm py-1">
+            <div class="flex flex-col items-center gap-2.5 shrink-0">
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.addTime(15);" class="w-12 h-12 bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/70 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Add 15 Seconds">
                     +15s
                 </button>
-                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="w-11 h-11 sm:w-12 sm:h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-2xl font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Reset Timer">
+                <button onclick="event.stopPropagation(); resetActiveCockpitTimer('${stepId}');" class="w-12 h-12 bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-full font-bold text-xs transition-all flex items-center justify-center active:scale-95 cursor-pointer border border-slate-800" title="Reset Timer">
                     <i class="fa-solid fa-rotate-left text-xs"></i>
                 </button>
             </div>
 
-            <div style="width: clamp(105px, min(26vw, 18vh), 145px); height: clamp(105px, min(26vw, 18vh), 145px);" class="relative flex items-center justify-center shrink-0 cursor-pointer group" onclick="event.stopPropagation(); toggleCockpitTimer('${stepId}', 'cockpit-hold-icon-${stepId}');">
-                <svg class="w-full h-full transform -rotate-90 filter drop-shadow-[0_0_20px_rgba(99,102,241,0.45)]" viewBox="0 0 36 36">
-                    <path class="text-slate-800" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                    <path id="cockpit-hold-ring-${stepId}" class="text-indigo-500 transition-all duration-200" stroke-dasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5" />
-                </svg>
-                <div class="absolute inset-0 flex flex-col items-center justify-center">
-                    <span id="cockpit-hold-text-${stepId}" style="font-size: clamp(2rem, min(6.5vw, 4.8vh), 3.5rem);" class="font-black text-white font-mono tracking-tight leading-none">${durationSec}</span>
-                    <i id="cockpit-hold-icon-${stepId}" class="fa-solid fa-pause text-[11px] text-indigo-400 opacity-80 mt-1"></i>
-                </div>
-            </div>
+            ${renderCockpitTickDialHtml(dialId, durationSec, 'indigo', 'clamp(136px, min(33vw, 22vh), 172px)', stepId)}
 
             <div class="flex items-center justify-center shrink-0">
-                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 sm:w-14 sm:h-26 bg-emerald-600 hover:bg-emerald-500 text-white rounded-3xl font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.4)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Complete / Next">
-                    <i class="fa-solid fa-check text-xl sm:text-2xl"></i>
+                <button onclick="event.stopPropagation(); if(window.workoutTimer) window.workoutTimer.skip();" class="w-12 h-24 bg-emerald-600/95 hover:bg-emerald-500 text-white rounded-full font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all flex items-center justify-center active:scale-95 cursor-pointer" title="Complete / Next">
+                    <i class="fa-solid fa-check text-lg sm:text-xl"></i>
                 </button>
             </div>
         </div>
@@ -903,17 +1014,8 @@ function startCockpitTimedHold(stepId, actIdx, durationSec, isPerSide, sideNum) 
     timerBox.classList.add('flex');
 
     window.workoutTimer.start(durationSec,
-        (remainingSec, fraction) => {
-            const textEl = document.getElementById(`cockpit-hold-text-${stepId}`);
-            const ringEl = document.getElementById(`cockpit-hold-ring-${stepId}`);
-            if (textEl) {
-                const m = Math.floor(remainingSec / 60);
-                const s = remainingSec % 60;
-                textEl.innerText = m > 0 ? `${m}:${s < 10 ? '0' + s : s}` : s;
-            }
-            if (ringEl) {
-                ringEl.setAttribute('stroke-dasharray', `${fraction * 100}, 100`);
-            }
+        (remainingSec, fraction, totalSec) => {
+            updateCockpitTickDial(dialId, remainingSec, fraction, totalSec || durationSec);
         },
         () => {
             if (isPerSide && sideNum === 1) {
@@ -1046,16 +1148,34 @@ function renderCockpitPlaylist(stepId) {
 }
 
 /**
- * Toggle Timer Play/Pause with visual icon update
+ * Toggle Timer Play/Pause with visual icon & tick dial update
  */
-function toggleCockpitTimer(stepId, iconId) {
+function toggleCockpitTimer(stepId, dialId) {
     if (!window.workoutTimer) return;
-    const iconEl = document.getElementById(iconId);
+    const dialEl = document.getElementById(dialId);
+    const statusEl = document.getElementById(`${dialId}-status`);
+    const accent = dialEl ? (dialEl.dataset.accent || 'indigo') : 'indigo';
+    const theme = getCockpitAccentTheme(accent);
+
     if (window.workoutTimer.isPaused) {
         window.workoutTimer.resume();
-        if (iconEl) iconEl.className = 'fa-solid fa-pause text-[11px] text-indigo-400 opacity-80 mt-1';
+        if (dialEl) {
+            dialEl.dataset.paused = 'false';
+            updateCockpitTickDial(dialId, Number(dialEl.dataset.lastSec) || 0, Number(dialEl.dataset.lastFraction) || 0, Number(dialEl.dataset.totalSec) || 1, true);
+        }
+        if (statusEl) {
+            statusEl.className = `mt-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${theme.iconClass} opacity-80 group-hover:opacity-100 transition-opacity`;
+            statusEl.innerHTML = `<i id="${dialId}-icon" class="fa-solid fa-pause text-[10px]"></i>`;
+        }
     } else {
         window.workoutTimer.pause();
-        if (iconEl) iconEl.className = 'fa-solid fa-play text-[11px] text-amber-400 opacity-90 mt-1';
+        if (dialEl) {
+            dialEl.dataset.paused = 'true';
+            updateCockpitTickDial(dialId, Number(dialEl.dataset.lastSec) || 0, Number(dialEl.dataset.lastFraction) || 0, Number(dialEl.dataset.totalSec) || 1, true);
+        }
+        if (statusEl) {
+            statusEl.className = `mt-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-400 opacity-95 transition-opacity`;
+            statusEl.innerHTML = `<i id="${dialId}-icon" class="fa-solid fa-play text-[9px]"></i> Paused`;
+        }
     }
 }
