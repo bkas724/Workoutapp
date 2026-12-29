@@ -20,7 +20,7 @@
     <meta name="theme-color" content="#020617">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/utils.js?v=20261222"></script>
+    <script src="js/utils.js?v=20261229f"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght::300;400;500;600;700;800&display=swap"
@@ -58,6 +58,30 @@
 
         ::-webkit-scrollbar-thumb:hover {
             background: #64748b;
+        }
+
+        .review-phase-carousel {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x mandatory;
+            scroll-padding-inline: 1rem;
+        }
+
+        @media (min-width: 640px) {
+            .review-phase-carousel {
+                scroll-padding-inline: 1.5rem;
+            }
+        }
+
+        @media (min-width: 768px) {
+            .review-phase-carousel {
+                scroll-padding-inline: 2rem;
+            }
+        }
+
+        .review-phase-carousel::-webkit-scrollbar {
+            display: none;
         }
 
         @keyframes pulse-soft {
@@ -249,7 +273,7 @@
                                     <i class="fa-solid fa-right-from-bracket text-rose-400 w-4 text-center"></i> Sign Out
                                 </button>
                                 <div class="mt-1 pt-2 pb-1.5 px-4 border-t border-slate-800/80 flex items-center justify-between gap-2 select-all">
-                                    <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.5.0 • 2026.12.22</span>
+                                    <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.6.2 • 2026.12.29</span>
                                     <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                                 </div>
                             </div>
@@ -1686,9 +1710,9 @@
 
     <!-- Onboarding Modal (incorporates Medical Disclaimer and Intake forms) -->
     <div id="onboarding-modal"
-        class="fixed inset-0 z-50 overflow-hidden bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 hidden custom-scrollbar">
+        class="fixed inset-0 z-50 overflow-clip bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 hidden custom-scrollbar">
         <div
-            class="bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 max-w-2xl w-full shadow-2xl relative overflow-hidden">
+            class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 max-w-2xl w-full shadow-2xl relative overflow-clip">
             <div
                 class="absolute top-0 right-0 -mt-8 -mr-8 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none">
             </div>
@@ -1854,7 +1878,7 @@
 
             <!-- Onboarding Intake Form Panel -->
             <div id="onboarding-form-panel"
-                class="hidden flex flex-col h-[70vh] max-h-[600px] min-h-0 relative -mx-6 px-6 md:-mx-8 md:px-8">
+                class="hidden flex flex-col h-[70vh] max-h-[600px] min-h-0 relative -mx-4 px-4 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8">
                 <!-- STATIC HEADER -->
                 <div class="shrink-0 bg-slate-900 pb-3 pt-1 border-b border-slate-800/80 z-20">
                     <div class="flex items-start justify-between gap-2">
@@ -2426,47 +2450,58 @@
                 </div>
             </div>
 
-            <!-- MACROCYCLE REVIEW PANEL (Pending Review State) -->
-            <div id="macrocycle-review-panel" class="hidden space-y-6">
-                <div class="text-center space-y-2 relative">
-                    <div id="review-target-weight-badge"
-                        class="absolute top-0 right-0 hidden bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 z-20">
-                        <i class="fa-solid fa-bullseye"></i> Target:
-                        <input type="number" id="review-target-weight-input" onblur="enforceMinimumWeight(this)"
-                            oninput="validateTargetWeight()"
-                            class="w-12 bg-transparent border-b border-indigo-500/50 text-indigo-300 focus:outline-none focus:border-indigo-400 text-center"
-                            step="0.1"> lbs
+            <!-- MACROCYCLE REVIEW PANEL (Zero-Scroll Mobile Facts + Horizontal Phase Carousel + Focus Habits) -->
+            <div id="macrocycle-review-panel" class="hidden space-y-3.5">
+                <!-- 1. Compact Goal & Symmetrical Metric Tiles (Renders at t=0s) -->
+                <div id="review-athlete-snapshot" class="hidden"></div>
 
-                        <div
-                            class="min-weight-bubble hidden absolute -bottom-10 right-0 bg-indigo-600 text-white text-[10px] font-bold px-3 py-2 rounded-xl shadow-xl whitespace-nowrap z-30 flex items-center gap-1.5">
-                            <div class="absolute -top-1 right-6 w-3 h-3 bg-indigo-600 rotate-45"></div>
-                            <i class="fa-solid fa-circle-info"></i> Minimum healthy weight is <span
-                                class="min-val"></span> lbs
+                <!-- 2. Horizontal Snap Phase Carousel (Active focus + dimmed peeking neighbors) -->
+                <div id="review-roadmap-section">
+                    <div id="review-macrocycle-stages"
+                        class="review-phase-carousel relative -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 flex gap-2.5 overflow-x-auto overscroll-x-contain py-0.5">
+                        <!-- Skeleton or Phase cards injected here -->
+                    </div>
+                    <div id="review-phase-dots" class="flex items-center justify-center gap-1.5 pt-2"></div>
+                </div>
+
+                <!-- 2b. Open Flow Compact Facts (Only shown for Open Flow) -->
+                <div id="review-openflow-facts" class="hidden"></div>
+
+                <!-- 3. De-Boxed Focus Habits (Calm visual rest between carousel & CTA) -->
+                <div id="review-process-goals-wrap" class="hidden px-0.5 text-left">
+                    <div class="flex items-center gap-1.5 mb-1.5">
+                        <i class="fa-solid fa-compass text-indigo-400/90 text-[10px]"></i>
+                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Focus Habits</span>
+                    </div>
+                    <ul id="review-process-goals-list" class="space-y-1.5 text-[11px] sm:text-xs text-slate-200/95 leading-snug"></ul>
+                </div>
+
+                <!-- 4. High-Momentum 2-Segment Progress + Launch CTA Footer -->
+                <div class="pt-3 border-t border-white/[0.07] space-y-2.5">
+                    <div class="space-y-1.5">
+                        <div id="review-build-progress-track" class="grid grid-cols-2 gap-1.5 h-1">
+                            <div id="review-prog-seg-1" class="rounded-full bg-indigo-400 animate-pulse transition-all duration-500"></div>
+                            <div id="review-prog-seg-2" class="rounded-full bg-slate-800 transition-all duration-500"></div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div id="review-build-status-pill"
+                                class="inline-flex items-center gap-1.5 text-slate-300 text-[11px] font-semibold">
+                                <i class="fa-solid fa-circle-notch animate-spin text-indigo-400 text-[10px]"></i>
+                                <span>Mapping your phases...</span>
+                            </div>
+                            <span id="review-build-step-tag" class="text-[10px] font-mono font-bold text-slate-500">1 / 2</span>
                         </div>
                     </div>
-                    <div
-                        class="w-16 h-16 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 rounded-2xl flex items-center justify-center mx-auto shadow-inner mb-4 mt-2">
-                        <i class="fa-solid fa-map-location-dot text-2xl"></i>
+                    <div class="flex items-center justify-end gap-2 w-full">
+                        <button type="button" id="review-retry-week1-btn" onclick="retryOnboardingWeek1Build()"
+                            class="hidden px-3.5 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 font-bold text-xs transition-all cursor-pointer shrink-0">
+                            <i class="fa-solid fa-rotate-right mr-1"></i> Retry
+                        </button>
+                        <button type="button" id="review-start-flow-btn" onclick="startFlow()"
+                            class="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-5 py-3 rounded-xl font-black transition-all duration-300 shadow-lg shadow-emerald-500/25 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer">
+                            Start Your Flow <i class="fa-solid fa-arrow-right"></i>
+                        </button>
                     </div>
-                    <h2 class="text-2xl font-black text-white">Your Training Roadmap</h2>
-                    <p id="review-overarching-theme" class="text-sm font-bold text-indigo-300 italic">
-                        Generating roadmap...
-                    </p>
-                    <p class="text-xs text-slate-400 leading-relaxed px-2 mt-2">
-                        Your coach has designed the following macrocycle phases for your journey. Feel free to take a
-                        day to review this with your doctor before starting.
-                    </p>
-                </div>
-
-                <div id="review-macrocycle-stages" class="space-y-3 max-h-[40vh] overflow-y-auto pr-2 custom-scrollbar">
-                    <!-- Stages injected here -->
-                </div>
-
-                <div class="pt-4 border-t border-slate-800 flex justify-end">
-                    <button onclick="startFlow()"
-                        class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg text-xs flex items-center justify-center gap-2">
-                        Start Your Flow <i class="fa-solid fa-arrow-right"></i>
-                    </button>
                 </div>
             </div>
         </div>
@@ -3234,7 +3269,7 @@
                 </div>
                 <div class="mt-3 pt-2.5 border-t border-slate-800/50 flex items-center justify-center gap-2 text-[10px] text-slate-500 font-mono">
                     <span>YourFlow</span>
-                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.5.0 • 2026.12.22</span>
+                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.6.2 • 2026.12.29</span>
                     <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                 </div>
             </div>
@@ -4281,7 +4316,7 @@
         </div>
     </div>
 
-    <script src="js/activity-modal.js?v=20261218"></script>
+    <script src="js/activity-modal.js?v=20261229"></script>
     <script src="js/challenges.js?v=20261214"></script>
     <!-- EQUIPMENT SELECTION MODAL -->
     <div id="equipment-selection-modal"
@@ -4391,26 +4426,26 @@
     </div>
     <script src="js/pace-math.js?v=20261201"></script>
     <script src="js/gatekeeper.js"></script>
-    <script src="js/schedule.js?v=20261228b"></script>
-    <script src="js/coach-memory.js?v=20261222"></script>
+    <script src="js/schedule.js?v=20261229"></script>
+    <script src="js/coach-memory.js?v=20261229"></script>
     <script src="js/pace-volume.js?v=20261228"></script>
     <script src="js/timeline.js?v=20261219"></script>
     <script src="js/workout-logging.js?v=20261228"></script>
     <script src="js/timer-utils.js?v=20261228"></script>
     <script src="js/workout-cockpit.js?v=20261228h"></script>
-    <script src="js/workouts.js?v=20261228g"></script>
+    <script src="js/workouts.js?v=20261229"></script>
     <script src="js/strength-guides.js"></script>
-    <script src="js/profile-settings.js?v=20261222"></script>
+    <script src="js/profile-settings.js?v=20261229"></script>
     <script src="js/weight-tracking.js?v=20261222"></script>
-    <script src="js/phase-generation.js?v=20261222"></script>
+    <script src="js/phase-generation.js?v=20261229"></script>
     <script src="js/gpx-handlers.js"></script>
     <script src="js/timeline-utils.js"></script>
     <script src="js/loaders.js"></script>
     <script src="js/schedule-modals.js?v=20261214"></script>
     <script src="js/calendar-export.js?v=20261201"></script>
     <script src="js/race-week.js?v=20261222"></script>
-    <script src="js/onboarding.js?v=20261228c"></script>
-    <script src="js/dev-simulator.js?v=20261201"></script>
+    <script src="js/onboarding.js?v=20261229g"></script>
+    <script src="js/dev-simulator.js?v=20261229d"></script>
     <!-- Pace Breakdown Modal -->
     <div id="pace-breakdown-modal"
         class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300 px-4">

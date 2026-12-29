@@ -11,7 +11,559 @@ window.syncChallengeBannerVisibility = function (idOverride) {
     }
 };
 
-async function setupProfileSync(profileId) {
+window.__yfOnboardingBuild = window.__yfOnboardingBuild || {
+    active: false,
+    journeyId: null,
+    isOpenFlow: false,
+    stage: 'idle', // 'idle' | 'roadmap' | 'week1' | 'ready' | 'error'
+    week1Promise: null,
+    autoStartOnReady: false,
+    retryFn: null,
+    errorMsg: null
+};
+
+function escapeReviewHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function getReviewPhaseSnapClass(index, total) {
+    if (total <= 1) return 'w-full shrink-0 snap-start';
+    if (index === 0) return 'w-[84%] sm:w-[78%] shrink-0 snap-start';
+    if (index === total - 1) return 'w-[84%] sm:w-[78%] shrink-0 snap-end';
+    return 'w-[84%] sm:w-[78%] shrink-0 snap-center';
+}
+
+function updateReviewPhaseActiveUI(activeIdx) {
+    const stagesEl = document.getElementById('review-macrocycle-stages');
+    const dotsEl = document.getElementById('review-phase-dots');
+    if (dotsEl) {
+        Array.from(dotsEl.children).forEach((dot, i) => {
+            if (i === activeIdx) {
+                dot.className = 'h-1.5 w-5 rounded-full bg-indigo-400 transition-all duration-300 cursor-pointer';
+            } else {
+                dot.className = 'h-1.5 w-1.5 rounded-full bg-slate-700 hover:bg-slate-500 transition-all duration-300 cursor-pointer';
+            }
+        });
+    }
+    if (stagesEl) {
+        Array.from(stagesEl.children).forEach((card, i) => {
+            const isActive = i === activeIdx;
+            card.classList.toggle('opacity-100', isActive);
+            card.classList.toggle('scale-100', isActive);
+            card.classList.toggle('border-indigo-400/35', isActive);
+            card.classList.toggle('opacity-45', !isActive);
+            card.classList.toggle('scale-[0.97]', !isActive);
+            card.classList.toggle('border-white/[0.06]', !isActive);
+        });
+    }
+}
+
+function scrollToReviewPhase(idx) {
+    const stagesEl = document.getElementById('review-macrocycle-stages');
+    if (!stagesEl) return;
+    const cards = Array.from(stagesEl.children);
+    const card = cards[idx];
+    if (!card) return;
+    const maxScroll = Math.max(0, stagesEl.scrollWidth - stagesEl.clientWidth);
+    let targetLeft = 0;
+    if (idx === 0) {
+        targetLeft = 0;
+    } else if (idx === cards.length - 1) {
+        targetLeft = maxScroll;
+    } else {
+        targetLeft = card.offsetLeft - ((stagesEl.clientWidth - card.offsetWidth) / 2);
+        targetLeft = Math.max(0, Math.min(maxScroll, targetLeft));
+    }
+    stagesEl.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    updateReviewPhaseActiveUI(idx);
+}
+window.scrollToReviewPhase = scrollToReviewPhase;
+
+function bindReviewPhaseCarousel(totalCount) {
+    const stagesEl = document.getElementById('review-macrocycle-stages');
+    const dotsEl = document.getElementById('review-phase-dots');
+    if (!stagesEl) return;
+
+    stagesEl.scrollLeft = 0;
+
+    if (dotsEl) {
+        if (totalCount <= 1) {
+            dotsEl.innerHTML = '';
+            dotsEl.classList.add('hidden');
+        } else {
+            dotsEl.classList.remove('hidden');
+            dotsEl.innerHTML = Array.from({ length: totalCount }, (_, i) => `
+                <button type="button" aria-label="Phase ${i + 1}" onclick="scrollToReviewPhase(${i})"
+                    class="${i === 0 ? 'h-1.5 w-5 bg-indigo-400' : 'h-1.5 w-1.5 bg-slate-700 hover:bg-slate-500'} rounded-full transition-all cursor-pointer"></button>
+            `).join('');
+        }
+    }
+
+    if (stagesEl._yfCarouselScrollHandler) {
+        stagesEl.removeEventListener('scroll', stagesEl._yfCarouselScrollHandler);
+    }
+
+    let rafId = null;
+    const onScroll = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = null;
+            const cards = Array.from(stagesEl.children);
+            if (cards.length <= 1) return;
+            const maxScroll = stagesEl.scrollWidth - stagesEl.clientWidth;
+            if (stagesEl.scrollLeft <= 12) {
+                updateReviewPhaseActiveUI(0);
+                return;
+            }
+            if (maxScroll > 0 && stagesEl.scrollLeft >= maxScroll - 12) {
+                updateReviewPhaseActiveUI(cards.length - 1);
+                return;
+            }
+            const containerCenter = stagesEl.scrollLeft + (stagesEl.clientWidth / 2);
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            cards.forEach((c, i) => {
+                const cCenter = c.offsetLeft + (c.offsetWidth / 2);
+                const dist = Math.abs(cCenter - containerCenter);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIdx = i;
+                }
+            });
+            updateReviewPhaseActiveUI(bestIdx);
+        });
+    };
+
+    stagesEl._yfCarouselScrollHandler = onScroll;
+    stagesEl.addEventListener('scroll', onScroll, { passive: true });
+    updateReviewPhaseActiveUI(0);
+}
+
+function formatReviewPaceDelta(curStr, goalStr) {
+    const toSec = (s) => {
+        const m = String(s || '').trim().match(/^(\d+):(\d{2})$/);
+        return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : null;
+    };
+    const a = toSec(curStr);
+    const b = toSec(goalStr);
+    if (a === null || b === null || a === b) return '';
+    const diff = b - a;
+    const sign = diff < 0 ? '-' : '+';
+    const abs = Math.abs(diff);
+    if (abs < 60) return `${sign}${abs}s`;
+    const mins = Math.floor(abs / 60);
+    const secs = String(abs % 60).padStart(2, '0');
+    return `${sign}${mins}:${secs}`;
+}
+
+function renderReviewAthleteSnapshot(data) {
+    const container = document.getElementById('review-athlete-snapshot');
+    if (!container || !data) return;
+
+    const isOpenFlow = data.primaryGoal === 'open_flow' || data.journeyStatus === 'open_flow';
+    const isRace = data.primaryGoal === 'race';
+    const title = escapeReviewHtml(data.journeyTitle || (isOpenFlow ? 'Open Flow' : 'Your Goal'));
+    const targetDateStr = data.targetDate || data.dynamicGoalData?.targetDate || null;
+
+    let horizonLabel = isOpenFlow ? 'Rolling' : '12w Build';
+    if (!isOpenFlow && targetDateStr) {
+        const td = typeof parseLocalDate === 'function' ? parseLocalDate(targetDateStr) : new Date(targetDateStr);
+        const now = typeof getAppNow === 'function' ? getAppNow() : new Date();
+        if (td && !isNaN(td.getTime())) {
+            const diffDays = Math.max(1, Math.ceil((td - now) / (1000 * 60 * 60 * 24)));
+            const datePretty = td.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+            horizonLabel = `${diffDays}d · ${datePretty}`;
+        }
+    }
+
+    const metrics = [];
+
+    if (isRace) {
+        const curPace = data.dynamicGoalData?.currentPace || data.currentEstimated5k || data.baseline5k || null;
+        const goalPace = data.dynamicGoalData?.goalPace || data.activeAdjustedGoal || null;
+        const distLabel = data.dynamicGoalData?.targetDistance || data.targetDistance || '5K';
+        if (curPace || goalPace) {
+            const paceDelta = (curPace && goalPace) ? formatReviewPaceDelta(curPace, goalPace) : '';
+            const paceValues = (curPace && goalPace && curPace !== goalPace)
+                ? `<span class="text-slate-400 text-xs font-semibold">${escapeReviewHtml(curPace)}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`
+                : `<span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace || curPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`;
+            metrics.push({
+                icon: 'fa-stopwatch',
+                label: `${distLabel} Pace`,
+                valuesHtml: paceValues,
+                delta: paceDelta
+            });
+        }
+    }
+
+    const curW = data.weight ? parseFloat(data.weight) : null;
+    const tarW = data.targetWeight ? parseFloat(data.targetWeight) : null;
+    if (curW || tarW) {
+        let weightValues = '';
+        let weightDelta = '';
+        if (curW && tarW && Math.abs(curW - tarW) >= 0.5) {
+            const delta = parseFloat((tarW - curW).toFixed(1));
+            weightDelta = `${delta > 0 ? '+' : ''}${delta} lb`;
+            weightValues = `<span class="text-slate-400 text-xs font-semibold">${curW}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+        } else if (tarW) {
+            weightValues = `<span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+        } else {
+            weightValues = `<span class="text-white text-sm sm:text-base font-black">${curW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+        }
+        metrics.push({
+            icon: 'fa-weight-scale',
+            label: 'Weight',
+            valuesHtml: weightValues,
+            delta: weightDelta
+        });
+    }
+
+    let metricsHtml = '';
+    if (metrics.length === 1) {
+        const m = metrics[0];
+        metricsHtml = `
+            <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <i class="fa-solid ${m.icon} text-indigo-400/90 text-xs"></i>
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">${escapeReviewHtml(m.label)}</span>
+                </div>
+                <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
+                    ${m.valuesHtml}
+                </div>
+                ${m.delta ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 shrink-0">${escapeReviewHtml(m.delta)}</span>` : '<span class="w-4 shrink-0"></span>'}
+            </div>`;
+    } else if (metrics.length >= 2) {
+        metricsHtml = `
+            <div class="grid grid-cols-2 gap-2">
+                ${metrics.map(m => `
+                    <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3 py-2.5 flex flex-col justify-between gap-2">
+                        <div class="flex items-center justify-between gap-1.5">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <i class="fa-solid ${m.icon} text-indigo-400/90 text-[11px] shrink-0"></i>
+                                <span class="text-[9px] font-black text-slate-400 uppercase tracking-wider truncate">${escapeReviewHtml(m.label)}</span>
+                            </div>
+                            ${m.delta ? `<span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 shrink-0">${escapeReviewHtml(m.delta)}</span>` : ''}
+                        </div>
+                        <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
+                            ${m.valuesHtml}
+                        </div>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    const strLabels = {
+        full_body: 'Full Body',
+        runner_specific: 'Runner Strength',
+        none: 'Cardio Only'
+    };
+    const strLabel = strLabels[String(data.strengthType || '').toLowerCase()] || (data.includeStrength === false ? 'Cardio Only' : 'Runner Strength');
+    const daysVal = data.daysAvailable || 4;
+    const minsVal = data.desiredWorkoutLength || 45;
+
+    container.innerHTML = `
+        <div class="text-left space-y-2.5 pb-3 border-b border-white/[0.07]">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-base sm:text-lg font-black text-white tracking-tight truncate">${title}</h3>
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/20 shrink-0 whitespace-nowrap">
+                    ${escapeReviewHtml(horizonLabel)}
+                </span>
+            </div>
+
+            ${metricsHtml}
+
+            <div class="grid grid-cols-3 gap-2 pt-0.5 text-[11px] text-slate-300 font-semibold">
+                <div class="flex items-center justify-center gap-1.5 text-center whitespace-nowrap">
+                    <i class="fa-regular fa-calendar text-indigo-400/80 text-[11px]"></i>
+                    <span>${daysVal}d/wk</span>
+                </div>
+                <div class="flex items-center justify-center gap-1.5 text-center whitespace-nowrap">
+                    <i class="fa-regular fa-clock text-indigo-400/80 text-[11px]"></i>
+                    <span>${minsVal}m</span>
+                </div>
+                <div class="flex items-center justify-center gap-1.5 text-center min-w-0">
+                    <i class="fa-solid fa-dumbbell text-indigo-400/80 text-[11px] shrink-0"></i>
+                    <span class="truncate">${escapeReviewHtml(strLabel)}</span>
+                </div>
+            </div>
+        </div>
+    `;
+    container.classList.remove('hidden');
+}
+
+function renderReviewOpenFlowFacts() {
+    const openFlowEl = document.getElementById('review-openflow-facts');
+    if (!openFlowEl) return;
+    openFlowEl.innerHTML = `
+        <div class="px-0.5 py-1 space-y-2.5 text-left text-xs text-slate-200/95">
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-layer-group text-indigo-400 text-[11px] w-4 text-center shrink-0"></i>
+                <span>7 tailored sessions at a time — fresh block when you finish</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-sliders text-indigo-400 text-[11px] w-4 text-center shrink-0"></i>
+                <span>Intensity and pacing adapt automatically to your RPE</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-shield-heart text-emerald-400 text-[11px] w-4 text-center shrink-0"></i>
+                <span>No rigid calendar dates or missed-day guilt</span>
+            </div>
+        </div>
+    `;
+    openFlowEl.classList.remove('hidden');
+}
+
+function renderReviewRoadmapSkeleton(isOpenFlow = false) {
+    const roadmapSection = document.getElementById('review-roadmap-section');
+    const openFlowEl = document.getElementById('review-openflow-facts');
+    const stagesContainer = document.getElementById('review-macrocycle-stages');
+    const habitsWrap = document.getElementById('review-process-goals-wrap');
+    const habitsList = document.getElementById('review-process-goals-list');
+
+    if (isOpenFlow) {
+        if (roadmapSection) roadmapSection.classList.add('hidden');
+        if (habitsWrap) habitsWrap.classList.add('hidden');
+        renderReviewOpenFlowFacts();
+        return;
+    }
+
+    if (openFlowEl) openFlowEl.classList.add('hidden');
+    if (roadmapSection) roadmapSection.classList.remove('hidden');
+
+    if (stagesContainer) {
+        const count = 3;
+        stagesContainer.innerHTML = [0, 1, 2].map(idx => `
+            <div class="${getReviewPhaseSnapClass(idx, count)} bg-slate-950/75 border border-white/[0.06] p-3.5 rounded-2xl space-y-2 animate-pulse text-left min-h-[106px] flex flex-col justify-center transition-all duration-300">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="h-3.5 w-14 bg-indigo-500/20 rounded-md"></div>
+                    <div class="h-3 w-16 bg-slate-800 rounded"></div>
+                </div>
+                <div class="h-3.5 w-3/4 bg-slate-800 rounded"></div>
+                <div class="h-2.5 w-full bg-slate-800/70 rounded"></div>
+                <div class="h-2.5 w-4/5 bg-slate-800/60 rounded"></div>
+            </div>
+        `).join('');
+        bindReviewPhaseCarousel(count);
+    }
+
+    if (habitsWrap && habitsList) {
+        habitsList.innerHTML = `
+            <li class="h-3 w-11/12 bg-slate-800/70 rounded animate-pulse"></li>
+            <li class="h-3 w-10/12 bg-slate-800/60 rounded animate-pulse"></li>
+            <li class="h-3 w-9/12 bg-slate-800/50 rounded animate-pulse"></li>
+        `;
+        habitsWrap.classList.remove('hidden');
+    }
+}
+
+function renderReviewRoadmapContent(data) {
+    if (!data) return;
+    const isOpenFlow = data.primaryGoal === 'open_flow' || data.journeyStatus === 'open_flow';
+    const roadmapSection = document.getElementById('review-roadmap-section');
+    const openFlowEl = document.getElementById('review-openflow-facts');
+    const stagesContainer = document.getElementById('review-macrocycle-stages');
+    const habitsWrap = document.getElementById('review-process-goals-wrap');
+    const habitsList = document.getElementById('review-process-goals-list');
+
+    if (isOpenFlow) {
+        if (roadmapSection) roadmapSection.classList.add('hidden');
+        if (habitsWrap) habitsWrap.classList.add('hidden');
+        renderReviewOpenFlowFacts();
+        return;
+    }
+
+    if (openFlowEl) openFlowEl.classList.add('hidden');
+    if (roadmapSection) roadmapSection.classList.remove('hidden');
+
+    if (stagesContainer) {
+        const planToRender = Array.isArray(data.macrocyclePlan) ? data.macrocyclePlan : [];
+        let currentAccumulatedDate = data.journeyStartDate
+            ? (typeof parseLocalDate === 'function' ? parseLocalDate(data.journeyStartDate) : new Date(data.journeyStartDate))
+            : new Date();
+
+        stagesContainer.innerHTML = planToRender.map((stage, index) => {
+            const phaseNum = stage.phase || (index + 1);
+            const weeksTag = stage.expectedDurationWeeks ? ` · ${stage.expectedDurationWeeks}w` : '';
+            let targetDateText = '';
+            if (stage.expectedDurationWeeks) {
+                currentAccumulatedDate.setDate(currentAccumulatedDate.getDate() + (stage.expectedDurationWeeks * 7));
+                targetDateText = currentAccumulatedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+            }
+
+            const simpleDesc = (stage.simpleDescription || stage.description || stage.detailedDescription || '').trim();
+            const snapCls = getReviewPhaseSnapClass(index, planToRender.length);
+
+            return `
+                <div onclick="scrollToReviewPhase(${index})"
+                    class="${snapCls} bg-gradient-to-b from-indigo-500/[0.08] to-slate-950/90 border border-white/[0.06] p-3.5 rounded-2xl flex flex-col gap-1.5 text-left min-h-[106px] cursor-pointer transition-all duration-300">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 text-[10px] font-black px-2 py-0.5 rounded-md whitespace-nowrap">P${phaseNum}${weeksTag}</span>
+                        ${targetDateText ? `<span class="text-[10px] font-semibold text-slate-400 whitespace-nowrap">By ${escapeReviewHtml(targetDateText)}</span>` : ''}
+                    </div>
+                    <div class="text-xs sm:text-sm font-extrabold text-white leading-snug truncate">${escapeReviewHtml(stage.theme || 'Phase ' + phaseNum)}</div>
+                    ${simpleDesc ? `<p class="text-[11px] sm:text-xs text-slate-300/90 leading-snug line-clamp-3">${escapeReviewHtml(simpleDesc)}</p>` : ''}
+                </div>
+            `;
+        }).join('');
+
+        bindReviewPhaseCarousel(planToRender.length);
+    }
+
+    if (habitsWrap && habitsList) {
+        const goals = Array.isArray(data.processGoals) ? data.processGoals.filter(Boolean).slice(0, 3) : [];
+        if (goals.length > 0) {
+            habitsList.innerHTML = goals.map(g => `
+                <li class="flex items-start gap-2">
+                    <i class="fa-solid fa-check text-emerald-400/90 text-[10px] mt-0.5 shrink-0"></i>
+                    <span>${escapeReviewHtml(g)}</span>
+                </li>
+            `).join('');
+            habitsWrap.classList.remove('hidden');
+        } else {
+            habitsWrap.classList.add('hidden');
+        }
+    }
+}
+
+function updateReviewBuildFooterUI() {
+    const pill = document.getElementById('review-build-status-pill');
+    const stepTag = document.getElementById('review-build-step-tag');
+    const track = document.getElementById('review-build-progress-track');
+    const seg1 = document.getElementById('review-prog-seg-1');
+    const seg2 = document.getElementById('review-prog-seg-2');
+    const retryBtn = document.getElementById('review-retry-week1-btn');
+    const startBtn = document.getElementById('review-start-flow-btn');
+    const st = window.__yfOnboardingBuild || { stage: 'ready', isOpenFlow: false, autoStartOnReady: false };
+
+    if (retryBtn) {
+        retryBtn.classList.toggle('hidden', st.stage !== 'error');
+    }
+
+    if (track && seg1 && seg2) {
+        if (st.isOpenFlow) {
+            track.className = 'grid grid-cols-1 h-1';
+            seg2.classList.add('hidden');
+            if (st.stage === 'ready') {
+                seg1.className = 'rounded-full bg-emerald-400 transition-all duration-500';
+            } else if (st.stage === 'error') {
+                seg1.className = 'rounded-full bg-amber-400 transition-all duration-500';
+            } else {
+                seg1.className = 'rounded-full bg-indigo-400 animate-pulse transition-all duration-500';
+            }
+        } else {
+            track.className = 'grid grid-cols-2 gap-1.5 h-1';
+            seg2.classList.remove('hidden');
+            if (st.stage === 'roadmap') {
+                seg1.className = 'rounded-full bg-indigo-400 animate-pulse transition-all duration-500';
+                seg2.className = 'rounded-full bg-slate-800 transition-all duration-500';
+            } else if (st.stage === 'week1') {
+                seg1.className = 'rounded-full bg-emerald-400 transition-all duration-500';
+                seg2.className = 'rounded-full bg-emerald-400/70 animate-pulse transition-all duration-500';
+            } else if (st.stage === 'error') {
+                seg1.className = 'rounded-full bg-emerald-400 transition-all duration-500';
+                seg2.className = 'rounded-full bg-amber-400 transition-all duration-500';
+            } else {
+                seg1.className = 'rounded-full bg-emerald-400 transition-all duration-500';
+                seg2.className = 'rounded-full bg-emerald-400 transition-all duration-500';
+            }
+        }
+    }
+
+    if (stepTag) {
+        if (st.stage === 'roadmap') {
+            stepTag.className = 'text-[10px] font-mono font-bold text-slate-500';
+            stepTag.innerText = '1 / 2';
+        } else if (st.stage === 'week1') {
+            stepTag.className = 'text-[10px] font-mono font-bold text-indigo-300/80';
+            stepTag.innerText = st.isOpenFlow ? '1 / 1' : '2 / 2';
+        } else if (st.stage === 'error') {
+            stepTag.className = 'text-[10px] font-mono font-bold text-amber-400';
+            stepTag.innerText = 'Paused';
+        } else {
+            stepTag.className = 'text-[10px] font-mono font-bold text-emerald-400';
+            stepTag.innerText = 'Ready';
+        }
+    }
+
+    if (pill) {
+        if (st.stage === 'roadmap') {
+            pill.className = 'inline-flex items-center gap-1.5 text-slate-300 text-[11px] font-semibold';
+            pill.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-indigo-400 text-[10px]"></i><span>Mapping your phases...</span>`;
+        } else if (st.stage === 'week1') {
+            pill.className = 'inline-flex items-center gap-1.5 text-slate-200 text-[11px] font-semibold';
+            const msg = st.isOpenFlow
+                ? 'Building your first 7 sessions...'
+                : 'Building your Week 1 workouts...';
+            pill.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-emerald-400 text-[10px]"></i><span>${msg}</span>`;
+        } else if (st.stage === 'error') {
+            pill.className = 'inline-flex items-center gap-1.5 text-amber-300 text-[11px] font-semibold';
+            pill.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-400 text-[10px]"></i><span>AI paused — retry or use starter Flow</span>`;
+        } else {
+            pill.className = 'inline-flex items-center gap-1.5 text-emerald-300 text-[11px] font-bold';
+            const okMsg = st.isOpenFlow ? 'Your Open Flow is unlocked' : 'Week 1 unlocked — ready to roll';
+            pill.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i><span>${okMsg}</span>`;
+        }
+    }
+
+    if (startBtn) {
+        if (st.stage === 'roadmap') {
+            startBtn.disabled = true;
+            startBtn.className = 'w-full bg-slate-800/80 text-slate-400 border border-white/[0.06] px-5 py-3 rounded-xl font-bold transition-all duration-300 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-not-allowed';
+            startBtn.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-indigo-400 text-xs"></i> Mapping Phases...`;
+        } else if (st.stage === 'week1' && st.autoStartOnReady) {
+            startBtn.disabled = true;
+            startBtn.className = 'w-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 px-5 py-3 rounded-xl font-bold transition-all duration-300 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-wait';
+            startBtn.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-emerald-300 text-xs"></i> ${st.isOpenFlow ? 'Launching Open Flow...' : 'Finishing Week 1...'}`;
+        } else if (st.stage === 'week1') {
+            startBtn.disabled = false;
+            startBtn.className = 'w-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-400/35 px-5 py-3 rounded-xl font-bold transition-all duration-300 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
+            startBtn.innerHTML = `${st.isOpenFlow ? 'Launch When Ready' : 'Start When Ready'} <i class="fa-solid fa-arrow-right text-xs"></i>`;
+        } else if (st.stage === 'error') {
+            startBtn.disabled = false;
+            startBtn.className = 'w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-5 py-3 rounded-xl font-black transition-all duration-300 shadow-lg shadow-emerald-500/20 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
+            startBtn.innerHTML = `Use Starter Flow <i class="fa-solid fa-arrow-right text-xs"></i>`;
+        } else {
+            startBtn.disabled = false;
+            startBtn.className = 'w-full bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 px-5 py-3 rounded-xl font-black transition-all duration-300 shadow-lg shadow-emerald-500/30 ring-1 ring-emerald-300/40 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
+            startBtn.innerHTML = `${st.isOpenFlow ? 'Launch Open Flow' : 'Start Your Flow'} <i class="fa-solid fa-arrow-right text-xs"></i>`;
+        }
+    }
+}
+
+function showProgressiveReviewPanel(data, stage) {
+    document.getElementById('onboarding-modal')?.classList.remove('hidden');
+    document.getElementById('profile-lookup-panel')?.classList.add('hidden');
+    document.getElementById('create-id-panel')?.classList.add('hidden');
+    document.getElementById('medical-disclaimer-panel')?.classList.add('hidden');
+    document.getElementById('onboarding-form-panel')?.classList.add('hidden');
+    document.getElementById('macrocycle-review-panel')?.classList.remove('hidden');
+
+    const isOpenFlow = Boolean(data?.primaryGoal === 'open_flow' || data?.journeyStatus === 'open_flow');
+    renderReviewAthleteSnapshot(data);
+    if (stage === 'roadmap' || isOpenFlow) {
+        renderReviewRoadmapSkeleton(isOpenFlow);
+    } else {
+        renderReviewRoadmapContent(data);
+    }
+    updateReviewBuildFooterUI();
+}
+
+async function retryOnboardingWeek1Build() {
+    if (window.__yfOnboardingBuild && typeof window.__yfOnboardingBuild.retryFn === 'function') {
+        window.__yfOnboardingBuild.retryFn();
+    }
+}
+window.renderReviewAthleteSnapshot = renderReviewAthleteSnapshot;
+window.renderReviewRoadmapSkeleton = renderReviewRoadmapSkeleton;
+window.renderReviewRoadmapContent = renderReviewRoadmapContent;
+window.updateReviewBuildFooterUI = updateReviewBuildFooterUI;
+window.showProgressiveReviewPanel = showProgressiveReviewPanel;
+window.retryOnboardingWeek1Build = retryOnboardingWeek1Build;
+
+async function setupProfileSync(profileId, options = {}) {
     const syncBadge = document.getElementById('sync-badge');
     if (!db) {
         console.warn("Sync Offline: Firestore unreachable.");
@@ -23,8 +575,10 @@ async function setupProfileSync(profileId) {
         return;
     }
 
-    // Show loading feedback
-    showAutopilotLoader();
+    // Show loading feedback unless attaching silently behind the progressive Review panel
+    if (!options.silent && !(window.__yfOnboardingBuild && window.__yfOnboardingBuild.active)) {
+        showAutopilotLoader();
+    }
 
     // Show immediate syncing state feedback on the badge
     if (syncBadge) {
@@ -77,59 +631,43 @@ async function setupProfileSync(profileId) {
             }
 
             if (data.journeyStatus === 'pending_review') {
-                // Render Review Panel
+                // If an active progressive onboarding pipeline is mid-roadmap, don't clobber the live skeleton
+                const build = window.__yfOnboardingBuild;
+                if (build && build.active && build.stage === 'roadmap') {
+                    return;
+                }
+
+                // Render Progressive Review Panel
                 document.getElementById('onboarding-modal').classList.remove('hidden');
                 document.getElementById('profile-lookup-panel').classList.add('hidden');
+                document.getElementById('create-id-panel')?.classList.add('hidden');
                 document.getElementById('medical-disclaimer-panel').classList.add('hidden');
                 document.getElementById('onboarding-form-panel').classList.add('hidden');
                 document.getElementById('macrocycle-review-panel').classList.remove('hidden');
 
-                document.getElementById('review-overarching-theme').innerText = data.overarchingTheme || "Your Training Goal";
+                renderReviewAthleteSnapshot(data);
+                renderReviewRoadmapContent(data);
 
-                const reviewTwBadge = document.getElementById('review-target-weight-badge');
-                const reviewTwInput = document.getElementById('review-target-weight-input');
-                if (reviewTwBadge) {
-                    if (data.targetWeight) {
-                        reviewTwBadge.classList.remove('hidden');
-                        if (reviewTwInput) reviewTwInput.value = data.targetWeight;
-                    } else {
-                        reviewTwBadge.classList.add('hidden');
-                    }
+                // If user refreshed while pending_review (no active in-memory build), reflect ready status
+                if (!build || !build.active) {
+                    window.__yfOnboardingBuild = {
+                        active: false,
+                        journeyId: data.currentJourneyId || null,
+                        isOpenFlow: data.primaryGoal === 'open_flow',
+                        stage: 'ready',
+                        week1Promise: null,
+                        autoStartOnReady: false,
+                        retryFn: null,
+                        errorMsg: null
+                    };
                 }
-
-                const stagesContainer = document.getElementById('review-macrocycle-stages');
-                stagesContainer.innerHTML = '';
-                let planToRender = [];
-                if (data.macrocyclePlan && data.macrocyclePlan.length > 0) {
-                    planToRender = data.macrocyclePlan;
-                }
-
-                let currentAccumulatedDate = data.journeyStartDate ? new Date(data.journeyStartDate) : new Date();
-
-                planToRender.forEach((stage, index) => {
-                    let dateBadge = '';
-                    if (stage.expectedDurationWeeks) {
-                        currentAccumulatedDate.setDate(currentAccumulatedDate.getDate() + (stage.expectedDurationWeeks * 7));
-                        const options = { month: 'short', day: 'numeric' };
-                        dateBadge = `<span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[9px] px-2 py-0.5 rounded-md whitespace-nowrap">Target: ${currentAccumulatedDate.toLocaleDateString(undefined, options)}</span>`;
-                    }
-
-                    const stageDesc = stage.detailedDescription || stage.simpleDescription || stage.description || '';
-                    stagesContainer.innerHTML += `
-                                <div class="bg-slate-950 border border-slate-800 p-4 rounded-xl flex flex-col gap-1 text-left">
-                                    <div class="flex items-center justify-between w-full">
-                                        <span class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Phase ${stage.phase || (index + 1)}</span>
-                                        ${dateBadge}
-                                    </div>
-                                    <span class="text-sm font-bold text-white">${stage.theme || 'Phase ' + (index + 1)}</span>
-                                    ${stageDesc ? `<span class="text-xs text-slate-400 mt-1">${stageDesc}</span>` : ''}
-                                </div>
-                            `;
-                });
+                updateReviewBuildFooterUI();
                 return; // Halt rendering of the dashboard
             } else {
-                // Ensure modal is closed
-                document.getElementById('onboarding-modal').classList.add('hidden');
+                // Ensure modal is closed unless progressive onboarding (e.g. Open Flow) is actively holding it open
+                if (!(window.__yfOnboardingBuild && window.__yfOnboardingBuild.active)) {
+                    document.getElementById('onboarding-modal').classList.add('hidden');
+                }
             }
 
             // Update UI text views and Journey/Plan inline Why inputs if not currently being edited
@@ -246,8 +784,10 @@ async function setupProfileSync(profileId) {
                 window.updateDashboardBMI(data);
             }
 
-            // Hide onboarding modal
-            hideOnboardingModal();
+            // Hide onboarding modal unless a progressive onboarding/restart build is actively in progress
+            if (!(window.__yfOnboardingBuild && window.__yfOnboardingBuild.active)) {
+                hideOnboardingModal();
+            }
             calculateTargetPaces();
             updateTimelineView(data.currentPhaseIndex || 1);
 
@@ -633,16 +1173,258 @@ function restartJourney() {
 }
 window.restartJourney = restartJourney;
 
-async function startFlow() {
-    if (!userId) return;
+async function finalizeStartFlow() {
+    const build = window.__yfOnboardingBuild || {};
+    if (build.previewOnly) {
+        if (Array.isArray(build._previewTimers)) {
+            build._previewTimers.forEach(t => clearTimeout(t));
+        }
+        window.__yfOnboardingBuild = {
+            active: false,
+            previewOnly: false,
+            journeyId: null,
+            isOpenFlow: false,
+            stage: 'idle',
+            week1Promise: null,
+            autoStartOnReady: false,
+            retryFn: null,
+            errorMsg: null
+        };
+        document.getElementById('onboarding-modal')?.classList.add('hidden');
+        return;
+    }
+
+    if (!userId || !db) return;
     const userDocRef = db.collection("users").doc(userId);
+    const isOpenFlow = Boolean(build.isOpenFlow || userProfileData?.primaryGoal === 'open_flow');
+
+    const updates = { journeyStatus: isOpenFlow ? "open_flow" : "active" };
+    const reviewTwInput = document.getElementById('review-target-weight-input');
+    if (reviewTwInput && reviewTwInput.value) {
+        const parsedTw = parseFloat(reviewTwInput.value);
+        if (!isNaN(parsedTw) && parsedTw > 0) {
+            updates.targetWeight = parsedTw;
+        }
+    }
+
     try {
-        await userDocRef.update({ journeyStatus: "active" });
+        window.__yfOnboardingBuild = {
+            active: false,
+            journeyId: build.journeyId || null,
+            isOpenFlow,
+            stage: 'idle',
+            week1Promise: null,
+            autoStartOnReady: false,
+            retryFn: null,
+            errorMsg: null
+        };
+        await userDocRef.update(updates);
+        document.getElementById('onboarding-modal')?.classList.add('hidden');
+        if (!activeUserListener) {
+            setupProfileSync(userId, { silent: true });
+        }
     } catch (e) {
         console.error("Failed to start flow", e);
         alert("Failed to start flow. Please check connection.");
     }
 }
+
+async function seedOnboardingWeek1Workouts(userDocRef, profilePayload, { newJourneyId, isOpenFlowGoal, wasRestarting, restartPreviousGoalContext }) {
+    const build = window.__yfOnboardingBuild;
+    build.stage = 'week1';
+    build.errorMsg = null;
+    updateReviewBuildFooterUI();
+
+    try {
+        const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock', { timeout: 120000 });
+
+        let blockProfile = JSON.parse(JSON.stringify(profilePayload));
+        // Strip Firestore FieldValue sentinel objects attached during goal restarts
+        [
+            'historicalJourneys', 'lastLoggedRaceResult', 'raceSkippedForCurrentJourney',
+            'victoryLapTotalWeeks', 'victoryLapCurrentWeek', 'raceWeekPlaybook',
+            'raceWeekChecklistState', 'raceDayChecklistState', 'emergencyOverrideNotes',
+            'gatewayOverrideNotes'
+        ].forEach(k => { delete blockProfile[k]; });
+        if (userProfileData?.secondaryGoal) blockProfile.secondaryGoal = userProfileData.secondaryGoal;
+        if (Array.isArray(userProfileData?.recurringAnchors)) blockProfile.recurringAnchors = userProfileData.recurringAnchors;
+        if (typeof buildCoachMemoryPayloadForAI === 'function') {
+            blockProfile.coachMemory = buildCoachMemoryPayloadForAI(userProfileData || profilePayload);
+        }
+        let blockHistory = [];
+        let blockMetrics = null;
+
+        if (wasRestarting && typeof buildEliteCoachPayload === 'function') {
+            const prevBits = [];
+            if (restartPreviousGoalContext?.journeyTitle) prevBits.push(`Previous goal: "${restartPreviousGoalContext.journeyTitle}"`);
+            if (restartPreviousGoalContext?.raceFinishTime) prevBits.push(`Last race: ${restartPreviousGoalContext.raceDistanceLabel || 'Race'} in ${restartPreviousGoalContext.raceFinishTime} (${restartPreviousGoalContext.endingPace || ''}/mi)`);
+            if (restartPreviousGoalContext?.raceMemory) prevBits.push(`Reflection: "${restartPreviousGoalContext.raceMemory}"`);
+            const transitionNote = isOpenFlowGoal
+                ? `Starting Open Flow. Review recent workout history dates and keep a sustainable weekly rhythm.`
+                : `New Goal Week 1 launch. ${prevBits.join(' • ')}. Review recent workout history dates and ease Week 1 back in safely if the athlete took a break since their last activity.`;
+            const eliteCtx = await buildEliteCoachPayload(userDocRef, [], blockProfile, transitionNote);
+            blockProfile = eliteCtx.cleanProfile;
+            if (restartPreviousGoalContext) blockProfile.previousGoalContext = restartPreviousGoalContext;
+            blockHistory = eliteCtx.cleanHistory || [];
+            blockMetrics = eliteCtx.trainingMetrics || null;
+        }
+
+        const nowApp = typeof getAppNow === 'function' ? getAppNow() : new Date();
+        const scheduledAnchors = typeof projectAnchorsForBlock === 'function'
+            ? projectAnchorsForBlock(blockProfile.recurringAnchors || [], nowApp, 7, [])
+            : [];
+
+        const aiResult = await generateWorkoutBlock({
+            phaseIndex: 1,
+            profile: blockProfile,
+            history: blockHistory,
+            isOpenFlow: isOpenFlowGoal,
+            openFlowFocus: isOpenFlowGoal ? 'balanced' : null,
+            scheduledAnchors: scheduledAnchors,
+            ...(blockMetrics ? { trainingMetrics: blockMetrics } : {})
+        });
+
+        const p1Workouts = (aiResult?.data?.workouts && aiResult.data.workouts.length > 0)
+            ? aiResult.data.workouts
+            : (typeof getDefaultWorkouts === 'function' ? getDefaultWorkouts(profilePayload?.fitnessLevel || 'intermediate') : []);
+        const strengthGuides = aiResult?.data?.strengthGuides || [];
+        const healthInsights = aiResult?.data?.healthInsights || null;
+
+        let updatePayload = {};
+        if (strengthGuides.length > 0) {
+            updatePayload.currentStrengthGuides = strengthGuides;
+            updatePayload.simpleStrengthGuides = firebase.firestore.FieldValue.delete();
+            const simpleToggle = document.getElementById('simple-mode-toggle');
+            if (simpleToggle) simpleToggle.checked = false;
+        }
+        if (healthInsights) {
+            updatePayload.healthInsights = healthInsights;
+        }
+        if (Object.keys(updatePayload).length > 0) {
+            await userDocRef.update(updatePayload);
+        }
+
+        const batch = db.batch();
+        p1Workouts.forEach((w) => {
+            const stamped = { ...w, journeyId: newJourneyId, isOpenFlow: isOpenFlowGoal };
+            batch.set(userDocRef.collection("active_phase").doc(w.id), stamped);
+        });
+        await batch.commit();
+
+        isRestartingJourney = false;
+        build.stage = 'ready';
+        build.week1Promise = null;
+        updateReviewBuildFooterUI();
+
+        if (build.autoStartOnReady) {
+            await finalizeStartFlow();
+        }
+        return true;
+    } catch (error) {
+        console.error("Background Week 1 generation failed:", error);
+        build.stage = 'error';
+        build.errorMsg = error.message || 'Could not reach Coach AI';
+        build.week1Promise = null;
+        build.autoStartOnReady = false;
+        build.retryFn = () => {
+            build.week1Promise = seedOnboardingWeek1Workouts(userDocRef, profilePayload, {
+                newJourneyId,
+                isOpenFlowGoal,
+                wasRestarting,
+                restartPreviousGoalContext
+            });
+        };
+        updateReviewBuildFooterUI();
+        return false;
+    }
+}
+
+async function startFlow() {
+    const build = window.__yfOnboardingBuild || { active: false, stage: 'idle' };
+
+    // Preview-only mode (from Dev Simulator — zero API calls, zero Firestore writes)
+    if (build.previewOnly) {
+        if (build.stage === 'roadmap') return;
+        if (build.stage === 'week1') {
+            build.autoStartOnReady = true;
+            updateReviewBuildFooterUI();
+            return;
+        }
+        await finalizeStartFlow();
+        return;
+    }
+
+    if (!userId || !db) return;
+    const userDocRef = db.collection("users").doc(userId);
+
+    // Wait if roadmap is still generating
+    if (build.active && build.stage === 'roadmap') return;
+
+    // If Week 1 is actively pre-buffering in background, queue auto-start smoothly
+    if (build.active && build.stage === 'week1' && build.week1Promise) {
+        build.autoStartOnReady = true;
+        updateReviewBuildFooterUI();
+        await build.week1Promise;
+        return;
+    }
+
+    // If background Week 1 errored and user tapped "Use Starter Flow", seed defaults cleanly
+    if (build.active && build.stage === 'error') {
+        const startBtn = document.getElementById('review-start-flow-btn');
+        if (startBtn) {
+            startBtn.disabled = true;
+            startBtn.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin"></i> Loading Starter Flow...`;
+        }
+        const defaults = typeof getDefaultWorkouts === 'function'
+            ? getDefaultWorkouts(userProfileData?.fitnessLevel || 'intermediate')
+            : [];
+        const batch = db.batch();
+        defaults.forEach((w) => {
+            const stamped = {
+                ...w,
+                id: w.id || userDocRef.collection("active_phase").doc().id,
+                journeyId: build.journeyId || userProfileData?.currentJourneyId || null,
+                isOpenFlow: Boolean(build.isOpenFlow)
+            };
+            batch.set(userDocRef.collection("active_phase").doc(stamped.id), stamped);
+        });
+        await batch.commit();
+        isRestartingJourney = false;
+        await finalizeStartFlow();
+        return;
+    }
+
+    // Edge case: page refreshed while pending_review before active_phase finished seeding
+    try {
+        const activeSnap = await userDocRef.collection("active_phase").limit(1).get();
+        if (activeSnap.empty && userProfileData) {
+            window.__yfOnboardingBuild = {
+                active: true,
+                journeyId: userProfileData.currentJourneyId || null,
+                isOpenFlow: userProfileData.primaryGoal === 'open_flow',
+                stage: 'week1',
+                week1Promise: null,
+                autoStartOnReady: true,
+                retryFn: null,
+                errorMsg: null
+            };
+            updateReviewBuildFooterUI();
+            window.__yfOnboardingBuild.week1Promise = seedOnboardingWeek1Workouts(userDocRef, userProfileData, {
+                newJourneyId: userProfileData.currentJourneyId || null,
+                isOpenFlowGoal: userProfileData.primaryGoal === 'open_flow',
+                wasRestarting: false,
+                restartPreviousGoalContext: null
+            });
+            await window.__yfOnboardingBuild.week1Promise;
+            return;
+        }
+    } catch (e) {
+        console.warn("Could not verify active_phase before startFlow:", e);
+    }
+
+    await finalizeStartFlow();
+}
+window.startFlow = startFlow;
 
 function signOut() {
     localStorage.removeItem('yf_active_profile');
@@ -1431,8 +2213,6 @@ async function submitOnboardingForm() {
         dynamicData = {};
     }
 
-    showAutopilotLoader();
-
     const userDocRef = db.collection("users").doc(cleanId);
     userId = cleanId;
     localStorage.setItem('yf_active_profile', userId);
@@ -1506,21 +2286,37 @@ async function submitOnboardingForm() {
         medicalAcknowledge: true,
         journeyComments: coachJourneyComments,
         currentPhaseIndex: 1,
-        journeyStatus: isOpenFlowGoal ? "open_flow" : "pending_review"
+        journeyStatus: "pending_review"
     };
+
+    if (parsedIntakeWorkout) {
+        profilePayload.parsedBaselineWorkout = parsedIntakeWorkout;
+    }
+
+    // t = 0s: Immediately reveal the Progressive Review Screen (Athlete Snapshot + Skeleton) with ZERO blocking spinner!
+    const wasRestarting = Boolean(isRestartingJourney);
+    window.__yfOnboardingBuild = {
+        active: true,
+        journeyId: newJourneyId,
+        isOpenFlow: isOpenFlowGoal,
+        stage: isOpenFlowGoal ? 'week1' : 'roadmap',
+        week1Promise: null,
+        autoStartOnReady: isOpenFlowGoal, // Open Flow auto-launches into Home as soon as Week 1 lands
+        retryFn: null,
+        errorMsg: null
+    };
+    showProgressiveReviewPanel(profilePayload, window.__yfOnboardingBuild.stage);
 
     let restartPreviousGoalContext = null;
     if (!isOpenFlowGoal) {
         try {
-            const ticker = document.getElementById('autopilot-loading-ticker');
-            if (ticker) ticker.innerText = "Designing macrocycle roadmap...";
-            const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
+            const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan', { timeout: 90000 });
             const cleanProfilePayload = JSON.parse(JSON.stringify(profilePayload));
             if (userProfileData?.secondaryGoal) cleanProfilePayload.secondaryGoal = userProfileData.secondaryGoal;
             if (typeof buildCoachMemoryPayloadForAI === 'function') {
                 cleanProfilePayload.coachMemory = buildCoachMemoryPayloadForAI(userProfileData || profilePayload);
             }
-            if (isRestartingJourney && userProfileData) {
+            if (wasRestarting && userProfileData) {
                 const pastList = Array.isArray(userProfileData.historicalJourneys) ? userProfileData.historicalJourneys : [];
                 const lastPast = pastList.length > 0 ? pastList[pastList.length - 1] : null;
                 const lastRace = userProfileData.lastLoggedRaceResult || null;
@@ -1541,18 +2337,6 @@ async function submitOnboardingForm() {
                 cleanProfilePayload.previousGoalContext = restartPreviousGoalContext;
             }
             const planResult = await generateMacrocyclePlan({ profile: cleanProfilePayload });
-            const reviewBadgeEl = document.getElementById('review-target-weight-badge');
-            const reviewInputEl = document.getElementById('review-target-weight-input');
-            const reviewValEl = document.getElementById('review-target-weight-val');
-            if (reviewBadgeEl) {
-                if (targetWeight) {
-                    reviewBadgeEl.classList.remove('hidden');
-                    if (reviewInputEl) reviewInputEl.value = targetWeight;
-                    if (reviewValEl) reviewValEl.innerText = targetWeight;
-                } else {
-                    reviewBadgeEl.classList.add('hidden');
-                }
-            }
 
             if (planResult.data && Array.isArray(planResult.data.macrocyclePlan) && planResult.data.macrocyclePlan.length > 0) {
                 profilePayload.macrocyclePlan = planResult.data.macrocyclePlan.map((stage, idx) => ({
@@ -1577,13 +2361,9 @@ async function submitOnboardingForm() {
         }
     }
 
-    if (parsedIntakeWorkout) {
-        profilePayload.parsedBaselineWorkout = parsedIntakeWorkout;
-    }
-
     try {
-        const prevJourneyId = (isRestartingJourney && userProfileData) ? (userProfileData.currentJourneyId || null) : null;
-        if (isRestartingJourney) {
+        const prevJourneyId = (wasRestarting && userProfileData) ? (userProfileData.currentJourneyId || null) : null;
+        if (wasRestarting) {
             // Create archive object from previous goal unless it was Open Flow or already archived
             const wasOpenFlow = userProfileData && (userProfileData.journeyStatus === 'open_flow' || userProfileData.primaryGoal === 'open_flow');
             const existingHistory = Array.isArray(userProfileData?.historicalJourneys) ? userProfileData.historicalJourneys : [];
@@ -1634,82 +2414,26 @@ async function submitOnboardingForm() {
             await userDocRef.set(profilePayload);
         }
 
-        let p1Workouts = [];
-        try {
-            const ticker = document.getElementById('autopilot-loading-ticker');
-            if (ticker) ticker.innerText = isOpenFlowGoal ? "Designing your first Open Flow..." : "Designing your first Flow...";
-            const generateWorkoutBlock = firebase.functions().httpsCallable('generateWorkoutBlock');
-
-            let blockProfile = JSON.parse(JSON.stringify(profilePayload));
-            if (userProfileData?.secondaryGoal) blockProfile.secondaryGoal = userProfileData.secondaryGoal;
-            if (Array.isArray(userProfileData?.recurringAnchors)) blockProfile.recurringAnchors = userProfileData.recurringAnchors;
-            if (typeof buildCoachMemoryPayloadForAI === 'function') {
-                blockProfile.coachMemory = buildCoachMemoryPayloadForAI(userProfileData || profilePayload);
-            }
-            let blockHistory = [];
-            let blockMetrics = null;
-
-            if (isRestartingJourney && typeof buildEliteCoachPayload === 'function') {
-                const prevBits = [];
-                if (restartPreviousGoalContext?.journeyTitle) prevBits.push(`Previous goal: "${restartPreviousGoalContext.journeyTitle}"`);
-                if (restartPreviousGoalContext?.raceFinishTime) prevBits.push(`Last race: ${restartPreviousGoalContext.raceDistanceLabel || 'Race'} in ${restartPreviousGoalContext.raceFinishTime} (${restartPreviousGoalContext.endingPace || ''}/mi)`);
-                if (restartPreviousGoalContext?.raceMemory) prevBits.push(`Reflection: "${restartPreviousGoalContext.raceMemory}"`);
-                const transitionNote = isOpenFlowGoal
-                    ? `Starting Open Flow. Review recent workout history dates and keep a sustainable weekly rhythm.`
-                    : `New Goal Week 1 launch. ${prevBits.join(' • ')}. Review recent workout history dates and ease Week 1 back in safely if the athlete took a break since their last activity.`;
-                const eliteCtx = await buildEliteCoachPayload(userDocRef, [], blockProfile, transitionNote);
-                blockProfile = eliteCtx.cleanProfile;
-                if (restartPreviousGoalContext) blockProfile.previousGoalContext = restartPreviousGoalContext;
-                blockHistory = eliteCtx.cleanHistory || [];
-                blockMetrics = eliteCtx.trainingMetrics || null;
-            }
-
-            const nowApp = typeof getAppNow === 'function' ? getAppNow() : new Date();
-            const scheduledAnchors = typeof projectAnchorsForBlock === 'function'
-                ? projectAnchorsForBlock(blockProfile.recurringAnchors || [], nowApp, 7, [])
-                : [];
-
-            const aiResult = await generateWorkoutBlock({
-                phaseIndex: 1,
-                profile: blockProfile,
-                history: blockHistory,
-                isOpenFlow: isOpenFlowGoal,
-                openFlowFocus: isOpenFlowGoal ? 'balanced' : null,
-                scheduledAnchors: scheduledAnchors,
-                ...(blockMetrics ? { trainingMetrics: blockMetrics } : {})
-            });
-            p1Workouts = aiResult.data.workouts || getPhase1DefaultWorkouts();
-            const strengthGuides = aiResult.data.strengthGuides || [];
-            let updatePayload = {};
-            if (strengthGuides.length > 0) {
-                updatePayload.currentStrengthGuides = strengthGuides;
-                updatePayload.simpleStrengthGuides = firebase.firestore.FieldValue.delete();
-                const simpleToggle = document.getElementById('simple-mode-toggle');
-                if (simpleToggle) simpleToggle.checked = false;
-            }
-
-            if (Object.keys(updatePayload).length > 0) {
-                await userDocRef.update(updatePayload);
-            }
-        } catch (error) {
-            console.error("Failed to generate AI initial workouts, falling back to defaults.", error);
-            p1Workouts = getPhase1DefaultWorkouts();
+        // Attach Firestore sync silently for new profiles so UI stays live without flashing the dark loader
+        if (!activeUserListener) {
+            setupProfileSync(userId, { silent: true });
         }
 
-        const batch = db.batch();
-        p1Workouts.forEach((w) => {
-            const stamped = { ...w, journeyId: newJourneyId, isOpenFlow: isOpenFlowGoal };
-            batch.set(userDocRef.collection("active_phase").doc(w.id), stamped);
-        });
-        await batch.commit();
-        isRestartingJourney = false;
+        // Reveal the real Roadmap immediately while Week 1 pre-buffers in the background!
+        if (!isOpenFlowGoal) {
+            renderReviewRoadmapContent(profilePayload);
+        }
 
-        setTimeout(() => {
-            hideAutopilotLoader();
-            setupProfileSync(userId);
-        }, 3000);
+        window.__yfOnboardingBuild.week1Promise = seedOnboardingWeek1Workouts(userDocRef, profilePayload, {
+            newJourneyId,
+            isOpenFlowGoal,
+            wasRestarting,
+            restartPreviousGoalContext
+        });
     } catch (err) {
         console.error("Onboarding setup failure: ", err);
+        window.__yfOnboardingBuild.active = false;
+        window.__yfOnboardingBuild.stage = 'idle';
         hideAutopilotLoader();
         alert("Firestore error seeding plan.");
     }

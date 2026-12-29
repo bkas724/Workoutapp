@@ -646,24 +646,40 @@ async function applyCoachPlanPatch() {
                 || (activePhaseWorkouts || []).find(w => !w.completed);
             if (target) {
                 const rep = patch.replacementWorkout;
+                const fallbackDur = Number(userProfileData?.desiredWorkoutLength) || Number(target.targetDuration) || 45;
+                const resolvedDur = Number(rep.targetDuration) > 0 ? Math.round(Number(rep.targetDuration)) : fallbackDur;
+                const resolvedIsCircuit = Boolean(rep.isCircuit || (typeof rep.circuitRounds === 'number' && rep.circuitRounds > 1));
+                const resolvedRounds = resolvedIsCircuit ? Math.max(2, Number(rep.circuitRounds) || 3) : 0;
                 const updated = {
                     ...target,
                     workoutTitle: rep.workoutTitle || target.workoutTitle,
                     type: rep.type || target.type,
                     workoutCategory: rep.workoutCategory || target.workoutCategory || 'cross_training',
+                    isCircuit: resolvedIsCircuit,
+                    circuitRounds: resolvedRounds,
                     isSpeedWorkout: Boolean(rep.isSpeedWorkout),
                     isBenchmark: Boolean(rep.isBenchmark),
+                    intervalRepCount: rep.intervalRepCount !== undefined ? rep.intervalRepCount : null,
+                    intervalType: rep.intervalType !== undefined ? rep.intervalType : null,
+                    intervalWorkValue: rep.intervalWorkValue !== undefined ? rep.intervalWorkValue : null,
+                    intervalWorkUnit: rep.intervalWorkUnit !== undefined ? rep.intervalWorkUnit : null,
+                    intervalRestSeconds: rep.intervalRestSeconds !== undefined ? rep.intervalRestSeconds : null,
+                    intervalTargetPace: rep.intervalTargetPace !== undefined ? rep.intervalTargetPace : null,
                     targetDistance: rep.targetDistance !== undefined ? rep.targetDistance : null,
-                    targetDuration: rep.targetDuration || 20,
+                    targetDuration: resolvedDur,
                     targetRPE: rep.targetRPE || 2,
-                    targetPaceZone: rep.targetPaceZone || 'easy',
-                    distanceDuration: rep.targetDistance ? `${rep.targetDistance} mi` : `${rep.targetDuration || 20} mins`,
+                    targetPaceZone: rep.targetPaceZone !== undefined ? rep.targetPaceZone : null,
+                    distanceDuration: rep.distanceDuration || (rep.targetDistance ? `${rep.targetDistance} mi` : `${resolvedDur} mins`),
                     targetInstructions: rep.targetInstructions || target.targetInstructions,
                     jitPreparationTip: rep.jitPreparationTip || target.jitPreparationTip || '',
+                    strengthGuideReference: rep.strengthGuideReference !== undefined ? rep.strengthGuideReference : null,
                     activities: Array.isArray(rep.activities) ? rep.activities : []
                 };
+                if (typeof clearCockpitProgress === 'function') {
+                    clearCockpitProgress(target.id);
+                }
                 Object.assign(target, updated);
-                await db.collection('users').doc(userId).collection('active_phase').doc(target.id).set(updated, { merge: true });
+                await db.collection('users').doc(userId).collection('active_phase').doc(target.id).set(updated);
             }
         } else if (patch.action === 'swap_days' && patch.targetWorkoutId && patch.swapTargetDay) {
             const src = (activePhaseWorkouts || []).find(w => !w.completed && w.id === patch.targetWorkoutId);

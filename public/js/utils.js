@@ -2,8 +2,8 @@
 // APP VERSION & ENVIRONMENT STAMP (Single Source of Truth)
 // Bump YOURFLOW_APP_VERSION / YOURFLOW_BUILD_TAG on each release
 // -----------------------------------------------------------------------------
-window.YOURFLOW_APP_VERSION = 'v3.5.0';
-window.YOURFLOW_BUILD_TAG = '2026.12.22';
+window.YOURFLOW_APP_VERSION = 'v3.6.2';
+window.YOURFLOW_BUILD_TAG = '2026.12.29';
 
 function hydrateAppVersionLabels() {
     const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');

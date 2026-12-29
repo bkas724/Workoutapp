@@ -359,7 +359,7 @@ async function refreshAITimelineDetails() {
 
                 let data = null;
                 if (isGenericFallback) {
-                    const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan');
+                    const generateMacrocyclePlan = firebase.functions().httpsCallable('generateMacrocyclePlan', { timeout: 90000 });
                     const cleanProfile = JSON.parse(JSON.stringify(userProfileData || {}));
                     const result = await generateMacrocyclePlan({ profile: cleanProfile });
                     data = result.data;

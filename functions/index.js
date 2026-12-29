@@ -7,9 +7,11 @@ admin.initializeApp();
 const { defineSecret } = require("firebase-functions/params");
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 
-// Centralized Gemini Model Configuration (Migrated to @google/genai)
+// Centralized Gemini Model Configuration (Migrated to @google/genai — 3-Tier Hybrid Routing)
 const MODEL_FAST = "gemini-3.5-flash-lite";
-const MODEL_COURSE_VISION = "gemini-3.8-flash";
+const MODEL_COACH = "gemini-helium"; // Weekly Flow architecture & course-map vision
+const MODEL_PLANNER = "gemini-4-carbon"; // One-time Goal macrocycle periodization blueprint
+const MODEL_COURSE_VISION = MODEL_COACH;
 
 let GenAIModule;
 function getGenAIModule() {
@@ -422,6 +424,75 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     }
 });
 
+function resolveTargetWorkoutMinutes(profile) {
+    const parsed = parseInt(profile?.desiredWorkoutLength, 10);
+    if (!isNaN(parsed) && parsed >= 15 && parsed <= 180) return parsed;
+    return 45;
+}
+
+function getStrengthVolumeSpec(targetMins) {
+    if (targetMins <= 25) {
+        return { minExercises: 4, maxExercises: 5, rounds: "2-3", sets: "2-3" };
+    }
+    if (targetMins <= 39) {
+        return { minExercises: 5, maxExercises: 6, rounds: "3", sets: "3" };
+    }
+    if (targetMins <= 55) {
+        return { minExercises: 6, maxExercises: 7, rounds: "3-4", sets: "3-4" };
+    }
+    return { minExercises: 7, maxExercises: 8, rounds: "3-4", sets: "3-4" };
+}
+
+function formatStrengthTypePreference(profile) {
+    const st = String(profile?.strengthType || "").toLowerCase();
+    if (st === "full_body") return "Full Body (balanced lower body, upper-body push/pull, and core)";
+    if (st === "none") return "None";
+    return "Runner-Specific (single-leg stability, glutes/hips, posterior chain, calf/ankle durability, and anti-rotational core)";
+}
+
+function buildWorkoutVolumeRubric(profile, options = {}) {
+    const mode = options.mode || "block";
+    const mins = resolveTargetWorkoutMinutes(profile);
+    const minWindow = Math.max(15, Math.round(mins * 0.8));
+    const spec = getStrengthVolumeSpec(mins);
+    const strengthStyle = formatStrengthTypePreference(profile);
+
+    if (mode === "strength_guides_only") {
+        return `WORKOUT DURATION & VOLUME CALIBRATION (MANDATORY):
+- Target Session Duration: ${mins} mins (aim to fill ${minWindow}-${mins} mins including warmup/cooldown and rest).
+- Strength Style Preference: ${strengthStyle}.
+- MINIMUM EXERCISE COUNT: Every guide in 'strengthGuides' MUST include ${spec.minExercises} to ${spec.maxExercises} distinct exercises (${spec.rounds} circuit rounds with sets=1 per exercise, OR ${spec.sets} linear sets per exercise). NEVER output a 2- or 3-exercise guide.`;
+    }
+
+    if (mode === "modify") {
+        return `WORKOUT DURATION & FULL-SESSION CALIBRATION (MANDATORY):
+- Athlete's Daily Time Budget: ${mins} mins (target ${minWindow}-${mins} mins for a full session UNLESS the athlete's request explicitly asks for a shorter/quick/recovery session or acute pain 1-2/5 warrants scaling back).
+- Strength Style Preference: ${strengthStyle}.
+- FULL EXERCISE SLATE FOR STRENGTH / CORE / MOBILITY: Because 'strengthGuideReference' is null, you MUST list ALL exercises inline inside 'activities'. Include a brief warmup ('prep'), ${spec.minExercises} to ${spec.maxExercises} distinct 'work' exercises (or at least 4-5 distinct 'work' exercises even if they explicitly asked for a short 15-25 min session — NEVER just 1-2 exercises!), and a brief cooldown ('cool').
+- Circuit vs Linear: If circuit ('isCircuit': true), set 'circuitRounds' to ${spec.rounds.split('-')[0]} or ${spec.rounds.split('-')[1] || spec.rounds} on the workout and 'sets': 1 on each work exercise. If linear ('isCircuit': false), set 'circuitRounds': 0 and 'sets': ${spec.sets.split('-')[0]} or ${spec.sets.split('-')[1] || spec.sets} on each work exercise.`;
+    }
+
+    if (mode === "secondary") {
+        return `WORKOUT DURATION & FULL-SESSION CALIBRATION (MANDATORY):
+- Athlete's Daily Time Budget: ${mins} mins/day. Strength Style Preference: ${strengthStyle}.
+- DURATION TARGETING: If the athlete's notes specify a duration (e.g. "20 min core" or "45 min upper body"), match it closely. Otherwise: if Day ${options.sequenceOrder || 1} already has another non-rest workout, build a substantial 25-35 min complementary session (5-6 distinct 'work' exercises for strength/core/mobility); if Day ${options.sequenceOrder || 1} is open or a rest day, build a full ${minWindow}-${mins} min session (${spec.minExercises}-${spec.maxExercises} distinct 'work' exercises + warmup 'prep' and cooldown 'cool').
+- MINIMUM EXERCISE FLOOR: For ANY strength, core, yoga, or stretching workout, NEVER return only 1-2 exercises. Even a short 15-20 min request MUST include at least 4 distinct 'work' exercises with concrete sets/reps/rest and coaching cues.`;
+    }
+
+    if (mode === "ask_coach") {
+        return `REPLACEMENT WORKOUT VOLUME CALIBRATION (WHEN action === "modify_today"):
+- Target Duration: Match the athlete's ${mins}-minute budget (${minWindow}-${mins} mins) UNLESS they explicitly asked to shorten/lighten today or an active physical tweak (1-3/5) warrants a lighter recovery session.
+- FULL EXECUTABLE CHECKLIST: NEVER leave 'activities' empty or output only 1-2 exercises for a strength, core, mobility, or structured workout! Populate 'activities' with a warmup ('prep'), ${spec.minExercises}-${spec.maxExercises} distinct 'work' exercises (or at least 4-5 distinct 'work' exercises for a shortened 15-25 min recovery/mobility routine), and a cooldown ('cool'), with concrete sets, targetValue, targetUnit, restSeconds, equipmentRequired, coachingCue, and repsDistanceTime. Set 'strengthGuideReference': null and set top-level 'isCircuit' and 'circuitRounds' accurately.`;
+    }
+
+    // Default: 'block' (generateWorkoutBlock)
+    return `DURATION-TO-VOLUME CALIBRATION (MANDATORY):
+   - Treat the athlete's ${mins}-minute daily budget as a TARGET SESSION WINDOW (${minWindow}-${mins} mins) on standard non-recovery/non-taper training days, NOT merely an upper ceiling. (Shorten appropriately ONLY on Race Week taper, fresh post-race Victory Lap, explicit recovery/shakeout days, light secondary stack items, or active 1-2/5 acute injury offload.)
+   - Strength Style Preference: ${strengthStyle}.
+   - STRENGTH GUIDE MINIMUM EXERCISE FLOOR: Every Strength Guide in 'strengthGuides' MUST contain ${spec.minExercises} to ${spec.maxExercises} distinct exercises (${spec.rounds} circuit rounds with sets=1 per exercise, OR ${spec.sets} linear sets per exercise) so that warmup ('prep') + main strength work + rest + cooldown ('cool') genuinely fills ${minWindow}-${mins} mins. NEVER output a 2- or 3-exercise strength guide for a ${mins}-minute athlete!
+   - PLACEHOLDER GUARANTEE: Every main strength workout MUST include a 'prep' warmup, a 'work' placeholder referencing its Strength Guide (e.g. { "name": "Strength Circuit A", "type": "work" }), and a 'cool' cooldown in 'activities'.`;
+}
+
 function sanitizeStrengthWorkoutTitle(title) {
     if (!title) return "Full Body";
     let clean = title
@@ -433,27 +504,48 @@ function sanitizeStrengthWorkoutTitle(title) {
     return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "Full Body";
 }
 
+function getStrengthRestDefaults(profile) {
+    const fitness = (profile && profile.fitnessLevel) ? String(profile.fitnessLevel).toLowerCase() : 'intermediate';
+    if (fitness === 'beginner' || fitness === 'brand_new') {
+        return { defaultRest: 25, minRest: 20, defaultCRest: 45, minCRest: 40 };
+    }
+    if (fitness === 'advanced') {
+        return { defaultRest: 10, minRest: 10, defaultCRest: 25, minCRest: 20 };
+    }
+    return { defaultRest: 15, minRest: 15, defaultCRest: 30, minCRest: 25 };
+}
+
 function sanitizeStrengthGuides(guides, profile) {
     if (!Array.isArray(guides)) return [];
-    return guides.map(g => ({
+    const letters = ["A", "B", "C", "D", "E"];
+    const { defaultRest, minRest, defaultCRest, minCRest } = getStrengthRestDefaults(profile);
+
+    return guides.map((g, idx) => ({
         ...g,
-        id: g.id || "A",
+        id: g.id || letters[idx] || `G${idx + 1}`,
         title: g.title || "Strength Routine",
+        ...(typeof g.isCircuit === "boolean" ? { isCircuit: g.isCircuit } : {}),
+        ...(typeof g.circuitRounds === "number" && !isNaN(g.circuitRounds) ? { circuitRounds: Math.round(g.circuitRounds) } : {}),
         exercises: Array.isArray(g.exercises) ? g.exercises.map(ex => {
-            const targetVal = typeof ex.targetValue === 'number' && !isNaN(ex.targetValue) ? ex.targetValue : (parseInt(ex.targetValue) || 10);
-            const minTarget = typeof ex.minimumViableTarget === 'number' && !isNaN(ex.minimumViableTarget) ? ex.minimumViableTarget : (parseInt(ex.minimumViableTarget) || Math.max(1, Math.floor(targetVal / 2)));
-            // Deterministic rest computation (Sports science defaults)
-            const fitness = (profile && profile.fitnessLevel) ? profile.fitnessLevel.toLowerCase() : 'intermediate';
-            const defaultRest = fitness === 'beginner' ? 25 : (fitness === 'advanced' ? 10 : 15);
-            const defaultCRest = fitness === 'beginner' ? 45 : (fitness === 'advanced' ? 25 : 30);
-            const restSec = typeof ex.restSeconds === 'number' && !isNaN(ex.restSeconds) ? Math.max(5, Math.round(ex.restSeconds / 5) * 5) : defaultRest;
-            const cRestSec = typeof ex.circuitRestSeconds === 'number' && !isNaN(ex.circuitRestSeconds) ? Math.max(10, Math.round(ex.circuitRestSeconds / 5) * 5) : defaultCRest;
-            const setsNum = typeof ex.sets === 'number' && !isNaN(ex.sets) ? ex.sets : (parseInt(ex.sets) || 1);
+            const targetVal = typeof ex.targetValue === 'number' && !isNaN(ex.targetValue) ? ex.targetValue : (parseInt(ex.targetValue, 10) || 10);
+            const minTarget = typeof ex.minimumViableTarget === 'number' && !isNaN(ex.minimumViableTarget) ? ex.minimumViableTarget : (parseInt(ex.minimumViableTarget, 10) || Math.max(1, Math.floor(targetVal / 2)));
+            const setsNum = typeof ex.sets === 'number' && !isNaN(ex.sets) ? ex.sets : (parseInt(ex.sets, 10) || 1);
+            const effectiveMinRest = setsNum > 1 ? Math.max(30, minRest) : minRest;
+            const effectiveDefaultRest = setsNum > 1 ? 45 : defaultRest;
+            const rawRest = typeof ex.restSeconds === 'number' && !isNaN(ex.restSeconds) ? ex.restSeconds : parseInt(ex.restSeconds, 10);
+            const restSec = (!isNaN(rawRest) && rawRest >= effectiveMinRest)
+                ? Math.round(rawRest / 5) * 5
+                : effectiveDefaultRest;
+            const rawCRest = typeof ex.circuitRestSeconds === 'number' && !isNaN(ex.circuitRestSeconds) ? ex.circuitRestSeconds : parseInt(ex.circuitRestSeconds, 10);
+            const cRestSec = (!isNaN(rawCRest) && rawCRest >= minCRest)
+                ? Math.round(rawCRest / 5) * 5
+                : defaultCRest;
             const exKey = (ex.exerciseKey || ex.name || 'exercise').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+            const tType = ex.targetType || "reps";
             return {
                 name: ex.name || "Exercise",
                 exerciseKey: exKey,
-                targetType: ex.targetType || "reps",
+                targetType: tType,
                 targetValue: targetVal,
                 minimumViableTarget: minTarget,
                 isPerSide: Boolean(ex.isPerSide),
@@ -463,10 +555,144 @@ function sanitizeStrengthGuides(guides, profile) {
                 equipmentRequired: ex.equipmentRequired || "Bodyweight",
                 coachingCue: ex.coachingCue || ex.description || "Maintain proper posture and control.",
                 description: ex.description || ex.coachingCue || "Target muscle exercise.",
-                setsReps: ex.setsReps || `${targetVal} ${ex.targetType || 'reps'}`
+                setsReps: ex.setsReps || `${targetVal} ${tType}${ex.isPerSide ? '/side' : ''}`
             };
         }) : []
     }));
+}
+
+function sanitizeInlineActivities(activities, profile, workoutType = "", isCircuitWorkout = false) {
+    if (!Array.isArray(activities)) return [];
+    const { defaultRest, minRest, defaultCRest, minCRest } = getStrengthRestDefaults(profile);
+    const isCardioSession = ["run", "walk", "bike", "swim", "easy", "fast", "long", "tempo", "interval", "recovery", "base", "aerobic"].includes(String(workoutType || "").toLowerCase());
+
+    return activities
+        .filter(a => a && typeof a === "object" && (a.name || a.repsDistanceTime))
+        .map(act => {
+            const nameStr = String(act.name || "Movement").trim();
+            const inferredType = ["prep", "work", "cool"].includes(act.type)
+                ? act.type
+                : (/warm|prep|dynamic/i.test(nameStr) ? "prep" : (/cool|stretch|flush/i.test(nameStr) && !/run/i.test(nameStr) ? "cool" : "work"));
+            const isCardioAct = isCardioSession || /run|jog|walk|stride|sprint|interval|bike|swim|cycle|treadmill|rowing/i.test(nameStr);
+            const targetType = act.targetType || (isCardioAct ? "time" : "reps");
+            const rawTarget = typeof act.targetValue === "number" && !isNaN(act.targetValue) ? act.targetValue : parseFloat(act.targetValue);
+            const targetValue = !isNaN(rawTarget) && rawTarget > 0 ? rawTarget : (targetType === "seconds" ? 30 : (targetType === "time" ? 5 : 10));
+            const targetUnit = act.targetUnit || (targetType === "seconds" ? "seconds" : (targetType === "time" ? "mins" : (targetType === "distance" ? "mi" : "reps")));
+            const setsNum = typeof act.sets === "number" && !isNaN(act.sets) && act.sets > 0
+                ? Math.round(act.sets)
+                : (parseInt(act.sets, 10) || (inferredType === "work" && !isCardioAct && !isCircuitWorkout ? 3 : 1));
+            const rawMin = typeof act.minimumViableTarget === "number" && !isNaN(act.minimumViableTarget) ? act.minimumViableTarget : parseInt(act.minimumViableTarget, 10);
+            const minTarget = (!isNaN(rawMin) && rawMin > 0) ? rawMin : Math.max(1, Math.floor(targetValue / 2));
+
+            let restSec = null;
+            const rawRest = typeof act.restSeconds === "number" && !isNaN(act.restSeconds) ? act.restSeconds : parseInt(act.restSeconds, 10);
+            if (inferredType === "work") {
+                if (isCardioAct) {
+                    // NEVER clamp running interval rest periods down
+                    restSec = (!isNaN(rawRest) && rawRest > 0) ? Math.round(rawRest) : null;
+                } else {
+                    const effMin = (!isCircuitWorkout && setsNum > 1) ? Math.max(30, minRest) : minRest;
+                    const effDef = (!isCircuitWorkout && setsNum > 1) ? 45 : defaultRest;
+                    restSec = (!isNaN(rawRest) && rawRest >= effMin) ? Math.round(rawRest / 5) * 5 : effDef;
+                }
+            } else if (!isNaN(rawRest) && rawRest > 0) {
+                restSec = Math.round(rawRest / 5) * 5;
+            }
+
+            const rawCRest = typeof act.circuitRestSeconds === "number" && !isNaN(act.circuitRestSeconds) ? act.circuitRestSeconds : parseInt(act.circuitRestSeconds, 10);
+            const cRestSec = (!isCardioAct && isCircuitWorkout)
+                ? ((!isNaN(rawCRest) && rawCRest >= minCRest) ? Math.round(rawCRest / 5) * 5 : defaultCRest)
+                : ((!isNaN(rawCRest) && rawCRest > 0) ? Math.round(rawCRest / 5) * 5 : null);
+
+            const exKey = (act.exerciseKey || nameStr).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+            const defaultRepsStr = targetType === "seconds"
+                ? `${targetValue}s${act.isPerSide ? "/side" : ""}`
+                : (targetType === "time"
+                    ? `${targetValue} ${targetUnit}`
+                    : `${targetValue} ${targetUnit}${act.isPerSide ? "/side" : ""}`);
+
+            return {
+                ...act,
+                name: nameStr,
+                type: inferredType,
+                exerciseKey: exKey,
+                sets: setsNum,
+                targetType,
+                targetValue,
+                targetUnit,
+                minimumViableTarget: minTarget,
+                isPerSide: Boolean(act.isPerSide),
+                restSeconds: restSec,
+                ...(cRestSec !== null ? { circuitRestSeconds: cRestSec } : {}),
+                equipmentRequired: act.equipmentRequired || "Bodyweight",
+                coachingCue: act.coachingCue || act.description || "",
+                description: act.description || act.coachingCue || "",
+                targetPace: isCardioAct ? (act.targetPace || null) : null,
+                repsDistanceTime: act.repsDistanceTime || defaultRepsStr
+            };
+        });
+}
+
+function sanitizeInlineWorkout(rawWorkout, profile, defaults = {}) {
+    if (!rawWorkout || typeof rawWorkout !== "object") return null;
+    const type = String(rawWorkout.type || defaults.type || "easy").toLowerCase();
+    let defaultRpe = 2;
+    if (type === "fast" || type === "interval" || type === "tempo" || rawWorkout.isSpeedWorkout || rawWorkout.isBenchmark) defaultRpe = 4;
+    else if (type === "strength" || type === "core") defaultRpe = 3;
+    else if (type === "rest") defaultRpe = 1;
+
+    const parsedRpe = typeof rawWorkout.targetRPE === "number" && !isNaN(rawWorkout.targetRPE)
+        ? Math.round(rawWorkout.targetRPE)
+        : parseInt(rawWorkout.targetRPE, 10);
+    const targetRPE = (!isNaN(parsedRpe) && parsedRpe >= 1 && parsedRpe <= 5) ? parsedRpe : defaultRpe;
+
+    const rawActs = Array.isArray(rawWorkout.activities) ? rawWorkout.activities : [];
+    const anyActCircuit = rawActs.some(a => a && (a.isCircuit || (typeof a.circuitRounds === "number" && a.circuitRounds > 1)));
+    const firstActRounds = rawActs.find(a => a && typeof a.circuitRounds === "number" && a.circuitRounds > 1)?.circuitRounds || null;
+
+    const isStrengthLike = ["strength", "core", "yoga", "stretching"].includes(type) || rawWorkout.workoutCategory === "strength";
+    let isCircuit = typeof rawWorkout.isCircuit === "boolean"
+        ? rawWorkout.isCircuit
+        : (anyActCircuit || (typeof rawWorkout.circuitRounds === "number" && rawWorkout.circuitRounds > 1));
+    let circuitRounds = 0;
+    if (isCircuit) {
+        const rawRounds = typeof rawWorkout.circuitRounds === "number" && rawWorkout.circuitRounds > 1
+            ? Math.round(rawWorkout.circuitRounds)
+            : (firstActRounds ? Math.round(firstActRounds) : 3);
+        circuitRounds = Math.max(2, rawRounds);
+    }
+
+    const sanitizedActs = sanitizeInlineActivities(rawActs, profile, type, isCircuit);
+    const targetDuration = (typeof rawWorkout.targetDuration === "number" && !isNaN(rawWorkout.targetDuration) && rawWorkout.targetDuration > 0)
+        ? Math.round(rawWorkout.targetDuration)
+        : (parseInt(rawWorkout.targetDuration, 10) || defaults.targetDuration || resolveTargetWorkoutMinutes(profile));
+    const targetDistance = (rawWorkout.targetDistance !== null && rawWorkout.targetDistance !== undefined && !isNaN(parseFloat(rawWorkout.targetDistance)))
+        ? parseFloat(rawWorkout.targetDistance)
+        : null;
+
+    const workoutTitle = type === "strength"
+        ? sanitizeStrengthWorkoutTitle(rawWorkout.workoutTitle)
+        : (rawWorkout.workoutTitle || defaults.workoutTitle || "Workout");
+
+    const distanceDuration = rawWorkout.distanceDuration
+        || (targetDistance ? `${targetDistance} mi${targetDuration ? ` in ${targetDuration} mins` : ""}` : `${targetDuration} mins`);
+
+    return {
+        ...rawWorkout,
+        workoutTitle,
+        type,
+        workoutCategory: rawWorkout.workoutCategory || (isStrengthLike ? (type === "strength" || type === "core" ? "strength" : "cross_training") : (type === "rest" ? "rest" : "continuous_run")),
+        targetRPE,
+        isCircuit,
+        circuitRounds: isCircuit ? circuitRounds : 0,
+        isSpeedWorkout: Boolean(rawWorkout.isSpeedWorkout),
+        isBenchmark: Boolean(rawWorkout.isBenchmark),
+        targetDistance,
+        targetDuration,
+        distanceDuration,
+        strengthGuideReference: null,
+        activities: sanitizedActs
+    };
 }
 
 exports.generateWorkoutBlock = onCall({
@@ -659,8 +885,8 @@ User Profile:
 - Fitness Level: ${profile?.fitnessLevel || 'Unknown'}
 - Primary Goal: ${profile?.primaryGoal || 'Unknown'}
 - Days Available to Train: ${profile?.daysAvailable || 4}
-- Minutes Available per Day: ${profile?.desiredWorkoutLength || 'Unlimited'}
-- Include Strength Training: ${profile?.includeStrength ? 'Yes' : 'No'}
+- Minutes Available per Day: ${resolveTargetWorkoutMinutes(profile)} mins
+- Include Strength Training: ${profile?.includeStrength ? 'Yes' : 'No'}${profile?.includeStrength ? ` (Preference: ${formatStrengthTypePreference(profile)})` : ''}
 - Training Focus (Strength vs Cardio): ${profile?.trainingFocusRatio === 'auto' ? 'Determine optimal ratio based on BMI, weight, and fitness level. (e.g., heavier beginners should focus on walking before loading joints with strength).' : profile?.trainingFocusRatio + '/100 (0=Heavy Strength, 100=Heavy Cardio)'}
 - Available Equipment: ${equipmentString}
 - Deep Motivation (Why?): ${profile?.why || 'N/A'}
@@ -703,7 +929,7 @@ ${nutInstructionBlock}
    - 'exerciseKey' MUST be a standardized lowercase snake_case movement key (e.g. 'goblet_squat', 'push_up', 'plank', 'reverse_lunge', 'dumbbell_row').
    - 'equipmentRequired' MUST be strictly chosen from their Available Equipment list (e.g. 'Dumbbells', 'Bodyweight').
    - 'coachingCue' MUST be 1 short, actionable form tip focusing on bio-mechanics and taking any reported acute injuries into account.
-7. Time Constraints: The user has a daily time limit of ${profile?.desiredWorkoutLength || 'Unlimited'} minutes. Keep total duration within their limit.
+7. ${buildWorkoutVolumeRubric(profile, { mode: "block" })}
 8. CRITICAL 'type' Validation: The 'type' field of a workout MUST be exactly one of these strings: "run", "walk", "bike", "swim", "easy", "fast", "long", "tempo", "interval", "recovery", "base", "aerobic", "strength", "sport", "yoga", "stretching", "rest". Do not invent new types.
 9. CRITICAL STRUCTURED INTERVAL DIRECTIVE: For any interval, track, tempo interval, or speed session (where workoutCategory is 'intervals' or type is 'interval'/'tempo'/'fast' with reps):
    - You MUST set 'intervalRepCount' to the integer rep count (e.g. 3, 5, 8).
@@ -764,6 +990,8 @@ Return ONLY a valid JSON object matching this exact structure:
     {
       "id": "String (e.g., 'A', 'B', 'C')",
       "title": "String (e.g. Hip Stability)",
+      "isCircuit": "Boolean (true if circuit, false if linear straight sets)",
+      "circuitRounds": "Number (e.g. 3 or 4 if circuit, 0 if linear)",
       "exercises": [
         {
           "name": "String (e.g. Goblet Squats)",
@@ -793,7 +1021,7 @@ Return ONLY a valid JSON object matching this exact structure:
     try {
         const parsedData = await generateJsonContent(geminiApiKey.value(), {
             contents: prompt,
-            model: MODEL_FAST,
+            model: MODEL_COACH,
             thinkingLevel: "LOW"
         });
         
@@ -841,9 +1069,11 @@ Return ONLY a valid JSON object matching this exact structure:
             const targetRPE = typeof w.targetRPE === 'number' && w.targetRPE >= 1 && w.targetRPE <= 5 ? Math.round(w.targetRPE) : defaultRpe;
 
             let workoutTitle = w.workoutTitle;
+            const explicitIsCircuit = typeof w.isCircuit === 'boolean' ? w.isCircuit : undefined;
             let isCircuit = Boolean(w.isCircuit);
-            let circuitRounds = typeof w.circuitRounds === 'number' ? w.circuitRounds : null;
+            let circuitRounds = typeof w.circuitRounds === 'number' && !isNaN(w.circuitRounds) ? Math.round(w.circuitRounds) : null;
             let strengthGuideRef = w.strengthGuideReference || null;
+            let activitiesList = Array.isArray(w.activities) ? [...w.activities] : [];
 
             if (w.type === 'strength' || w.workoutCategory === 'strength' || strengthGuideRef) {
                 workoutTitle = sanitizeStrengthWorkoutTitle(workoutTitle);
@@ -853,8 +1083,39 @@ Return ONLY a valid JSON object matching this exact structure:
                     strengthGuideRef = matchedGuide.id;
                 }
                 if (matchedGuide) {
-                    isCircuit = matchedGuide.isCircuit !== undefined ? !!matchedGuide.isCircuit : (isCircuit || true);
-                    circuitRounds = (typeof matchedGuide.circuitRounds === 'number' && matchedGuide.circuitRounds > 0) ? matchedGuide.circuitRounds : (circuitRounds || 3);
+                    if (typeof matchedGuide.isCircuit === 'boolean') {
+                        isCircuit = matchedGuide.isCircuit;
+                    } else if (explicitIsCircuit !== undefined) {
+                        isCircuit = explicitIsCircuit;
+                    } else {
+                        const looksLinear = Array.isArray(matchedGuide.exercises) && matchedGuide.exercises.some(ex => Number(ex.sets) > 1);
+                        isCircuit = !looksLinear;
+                    }
+                    if (isCircuit) {
+                        circuitRounds = (typeof matchedGuide.circuitRounds === 'number' && matchedGuide.circuitRounds > 0)
+                            ? Math.round(matchedGuide.circuitRounds)
+                            : ((typeof circuitRounds === 'number' && circuitRounds > 1) ? circuitRounds : 3);
+                    } else {
+                        circuitRounds = 0;
+                    }
+
+                    // Guarantee a 'work' placeholder exists so client always expands the linked Strength Guide
+                    const hasWorkPlaceholder = activitiesList.some(a =>
+                        a && a.type === 'work' && !/run|jog|walk|stride|sprint|interval|bike|swim|cycle|treadmill|rowing|warm-up|cool-down|cooldown|warmup/i.test(a.name || '')
+                    );
+                    if (!hasWorkPlaceholder) {
+                        const placeholder = {
+                            name: matchedGuide.title ? `${matchedGuide.title} (Guide ${matchedGuide.id})` : `Strength Circuit ${matchedGuide.id}`,
+                            type: 'work',
+                            strengthGuideReference: matchedGuide.id
+                        };
+                        const firstCoolIdx = activitiesList.findIndex(a => a && (a.type === 'cool' || /cool|stretch/i.test(a.name || '')));
+                        if (firstCoolIdx !== -1) {
+                            activitiesList.splice(firstCoolIdx, 0, placeholder);
+                        } else {
+                            activitiesList.push(placeholder);
+                        }
+                    }
                 }
             }
 
@@ -872,6 +1133,7 @@ Return ONLY a valid JSON object matching this exact structure:
                 isCircuit: isCircuit,
                 circuitRounds: circuitRounds,
                 strengthGuideReference: strengthGuideRef,
+                activities: activitiesList,
                 targetRPE: targetRPE,
                 completed: false,
                 dateExecuted: null,
@@ -971,6 +1233,7 @@ Return ONLY a valid JSON object matching this exact structure:
 exports.generateMacrocyclePlan = onCall({
     secrets: [geminiApiKey],
     cors: true,
+    timeoutSeconds: 90,
 }, async (request) => {
     const { profile } = request.data;
     
@@ -1057,7 +1320,7 @@ Return ONLY a valid JSON object exactly matching this structure without any mark
     try {
         return await generateJsonContent(geminiApiKey.value(), {
             contents: prompt,
-            model: MODEL_FAST,
+            model: MODEL_PLANNER,
             thinkingLevel: "LOW"
         });
     } catch (error) {
@@ -1073,23 +1336,33 @@ exports.generateStrengthGuidesOnly = onCall({
     const { phaseIndex, profile, simpleMode } = request.data;
     
     const equipmentString = simpleMode ? "None / Bodyweight (User requested Simple Mode)" : (profile?.equipmentList && profile.equipmentList.length > 0 ? profile.equipmentList.join(', ') : 'None / Bodyweight');
+    const secGoalStr = (profile?.secondaryGoal && profile.secondaryGoal.enabled && profile.secondaryGoal.label) ? profile.secondaryGoal.label : 'None';
 
     const prompt = `You are a professional elite running coach AI.
 User Profile:
 - Age: ${profile?.age || 'Unknown'}, Weight: ${profile?.weight || 'Unknown'} lbs, Sex: ${profile?.sex || 'Unknown'}
 - Fitness Level: ${profile?.fitnessLevel || 'Unknown'}
+- Primary Goal: ${profile?.primaryGoal || 'Unknown'} | Ongoing Secondary Goal: ${secGoalStr}
+- Minutes Available per Workout: ${resolveTargetWorkoutMinutes(profile)} mins
+- Strength Style Preference: ${formatStrengthTypePreference(profile)}
 - Available Equipment: ${equipmentString}
+- Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
 - Deep Motivation (Why?): ${profile?.why || 'N/A'}
-
+${formatCoachMemoryPromptBlock(profile)}
 The user is in Macrocycle Phase ${phaseIndex || 1}.
 
-Generate 1 to 3 specific Strength Guides for the week (depending on how many you prescribe) that strictly utilize ONLY the available equipment listed above.
+${buildWorkoutVolumeRubric(profile, { mode: "strength_guides_only" })}
+
+Generate 1 to 3 specific Strength Guides for the week (assigned unique sequential IDs "A", "B", "C") that strictly utilize ONLY the available equipment listed above.
 
 Return ONLY a valid JSON object exactly in this format without any markdown wrappers or additional text:
 {
   "strengthGuides": [
     {
+      "id": "String ('A', 'B', or 'C')",
       "title": "String (e.g. Hip Stability & Single-Leg)",
+      "isCircuit": Boolean,
+      "circuitRounds": "Number (e.g. 3 or 4 if circuit, 0 if linear)",
       "exercises": [
         {
           "name": "String (e.g. DB Reverse Lunges)",
@@ -1099,6 +1372,8 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
           "minimumViableTarget": Number,
           "isPerSide": Boolean,
           "sets": Number,
+          "restSeconds": Number,
+          "circuitRestSeconds": Number,
           "equipmentRequired": "String (e.g. Dumbbells)",
           "coachingCue": "String (1 short actionable form tip)",
           "description": "String",
@@ -1113,7 +1388,7 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
         const parsedData = await generateJsonContent(geminiApiKey.value(), {
             contents: prompt,
             model: MODEL_FAST,
-            thinkingLevel: "MINIMAL"
+            thinkingLevel: "LOW"
         });
         
         const cleanGuides = sanitizeStrengthGuides(parsedData.strengthGuides || [], profile);
@@ -1183,7 +1458,8 @@ The user wants to add a secondary workout to Day ${sequenceOrder || 1} of their 
 Athlete Full Context:
 - Primary Goal: ${p.primaryGoal || profileContext?.goal || "general fitness"}
 - Fitness Level: ${p.fitnessLevel || 'intermediate'} | Est. Pace: ${p.currentEstimated5k || p.baseline5k || 'N/A'}/mi
-- Time Budget: ${p.desiredWorkoutLength || 45} mins/day
+- Time Budget: ${resolveTargetWorkoutMinutes(p)} mins/day
+- Strength Style Preference: ${formatStrengthTypePreference(p)}
 - Available Equipment: ${equipStr}
 - Chronic Limitations: ${p.chronicLimitations || 'None'} | Acute Injuries: ${p.acuteInjuries || 'None'}
 - Ongoing Secondary Goal: ${secGoalStr}
@@ -1192,17 +1468,22 @@ ${formatCoachMemoryPromptBlock(p)}- User Notes / Request: ${userRequestNotes || 
 ${profileContext?.currentBlock ? JSON.stringify(profileContext.currentBlock) : "N/A"}
 ${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent Completed History (last ${Math.min(5, recentHistory.length)}): ${recentHistory.slice(-5).map(h => `${h.workoutTitle} (${h.type}, RPE ${h.rpeScore || h.effortZone || '?'})`).join('; ')}` : ''}
 
-Please generate a safe, complementary session tailored to this athlete's equipment, injuries, and surrounding Flow load.
-For example, if the type is "yoga" or "stretching", provide a recovery/mobility flow. If the type is "core", provide a quick core circuit. If the type is "run", provide a very easy recovery or short interval run depending on what they are lacking this week.
-CRITICAL TARGET PACE DIRECTIVE: If specifying a target pace, output a SINGLE discrete target pace in MM:SS format (e.g. '7:08'). NEVER return a range like '7:00-7:15'. Return the exact midpoint.
-CRITICAL TIMING DIRECTIVE: If specifying interval durations or timed holds, use integer seconds (e.g. 315, 45) or integer minutes (e.g. 5), and format 'repsDistanceTime' with clean MM:SS strings (e.g. '5:15 @ 7:08'). NEVER output decimal strings like '5.25 mins' or '5.25 reps'.
+${buildWorkoutVolumeRubric(p, { mode: "secondary", sequenceOrder, userNotes: userRequestNotes })}
+
+Please generate a safe, complete session tailored to this athlete's equipment, injuries, time budget, and surrounding Flow load.
+- For strength workouts, set 'workoutTitle' to the anatomical/functional focus (e.g., "Full Body Power", "Posterior Chain & Glutes", "Core & Hip Stability").
+- CRITICAL TARGET PACE DIRECTIVE: If specifying a target pace, output a SINGLE discrete target pace in MM:SS format (e.g. '7:08'). NEVER return a range like '7:00-7:15'. Return the exact midpoint.
+- CRITICAL TIMING DIRECTIVE: If specifying interval durations or timed holds, use integer seconds (e.g. 315, 45) or integer minutes (e.g. 5), and format 'repsDistanceTime' with clean MM:SS strings (e.g. '5:15 @ 7:08'). NEVER output decimal strings like '5.25 mins' or '5.25 reps'.
 
 Return ONLY a valid JSON object exactly in this format without any markdown wrappers or additional text:
 {
   "workout": {
-    "workoutTitle": "String (e.g. 15-Min Core Blast)",
+    "workoutTitle": "String (e.g. Posterior Chain & Core, Mobility Flow, Easy Base Run)",
     "type": "${targetType}",
     "workoutCategory": "String (MUST be exactly one of: 'continuous_run', 'intervals', 'strength', 'rest', 'cross_training'. NOTE: If a run is mostly a continuous distance run but ends with short strides, categorize it as 'continuous_run')",
+    "targetRPE": "Number (Integer 1 to 5)",
+    "isCircuit": "Boolean (true if circuit, false if linear sets or cardio/rest)",
+    "circuitRounds": "Number (e.g. 3 or 4 if circuit, 0 if linear/cardio)",
     "isSpeedWorkout": false,
     "isBenchmark": false,
     "intervalRepCount": "Number or null (e.g. 3, 5, 8 if interval session, else null)",
@@ -1211,25 +1492,30 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
     "intervalWorkUnit": "String or null ('mins', 'seconds', 'm', 'km', 'mi', else null)",
     "intervalRestSeconds": "Number or null (e.g. 120, 90, 60, else null)",
     "intervalTargetPace": "String or null (Single target pace in MM:SS format, e.g. '7:08', else null)",
-    "distanceDuration": "String (e.g., 15 mins, or 2.0 mi in 20 mins)",
-    "targetDistance": "Number (Optional)",
-    "targetDuration": "Number (Optional)",
+    "distanceDuration": "String (e.g., 40 mins, or 3.5 mi in 32 mins)",
+    "targetDistance": "Number or null",
+    "targetDuration": "Number (Target duration in minutes)",
     "targetInstructions": "String (Keep under 100 characters)",
-    "targetPaceZone": "String (Optional, for running: single MM:SS pace like '7:08', or easy, goal, tempo, long, or null)",
+    "targetPaceZone": "String or null (For running: single MM:SS pace like '7:08', or easy, goal, tempo, long, or null)",
     "jitPreparationTip": "String (Actionable prep/fueling tip for THIS workout)",
+    "strengthGuideReference": null,
     "activities": [
       {
-        "name": "String (e.g., Warmup, Interval, Squats)",
-        "type": "String (prep, work, cool)",
-        "sets": Number,
+        "name": "String (e.g., Dynamic Warmup, Goblet Squat, DB RDL, Cooldown Stretch)",
+        "exerciseKey": "String (lowercase_snake_case e.g. goblet_squat)",
+        "type": "String ('prep', 'work', 'cool')",
+        "sets": "Number (1 per exercise if circuit; 3-4 if linear)",
         "targetType": "String ('time', 'distance', 'reps', 'seconds')",
         "targetValue": Number,
         "targetUnit": "String ('mins', 'm', 'km', 'mi', 'seconds', 'reps')",
+        "minimumViableTarget": Number,
+        "isPerSide": Boolean,
         "restSeconds": Number,
+        "circuitRestSeconds": Number,
+        "equipmentRequired": "String (from Available Equipment or Bodyweight)",
+        "coachingCue": "String (1 short actionable form cue)",
         "targetPace": "String (Single MM:SS e.g. '7:08' or null)",
-        "repsDistanceTime": "String (e.g., 10 reps, 400m @ 1:30, 5 mins @ 7:08)",
-        "isCircuit": Boolean,
-        "circuitRounds": Number
+        "repsDistanceTime": "String (e.g., 12 reps, 45s, 5 mins @ 7:08)"
       }
     ]
   }
@@ -1237,11 +1523,13 @@ Return ONLY a valid JSON object exactly in this format without any markdown wrap
 CRITICAL: Do not include any text outside of the JSON object. Do not wrap in markdown code blocks.`;
 
     try {
-        return await generateJsonContent(geminiApiKey.value(), {
+        const parsed = await generateJsonContent(geminiApiKey.value(), {
             contents: prompt,
             model: MODEL_FAST,
             thinkingLevel: "LOW"
         });
+        const cleanWorkout = sanitizeInlineWorkout(parsed.workout || parsed, p, { type: targetType });
+        return { workout: cleanWorkout };
     } catch (error) {
         console.error("Error generating secondary workout:", error);
         throw new HttpsError("internal", "Failed to generate secondary workout.", error.message);
@@ -1324,7 +1612,8 @@ The user wants to replace/modify a single workout in their current training Flow
 User Profile:
 - Goal: ${profile?.primaryGoal || 'general fitness'} | Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || 'N/A'}/mi
 - Fitness Level: ${profile?.fitnessLevel || 'intermediate'}
-- Minutes Available per Day: ${profile?.desiredWorkoutLength || 'Unlimited'}
+- Minutes Available per Day: ${resolveTargetWorkoutMinutes(profile)} mins
+- Strength Style Preference: ${formatStrengthTypePreference(profile)}
 - Available Equipment: ${equipStr}
 - Chronic Limitations: ${profile?.chronicLimitations || 'None'} | Acute Injuries: ${profile?.acuteInjuries || 'None'}
 - Ongoing Secondary Goal: ${secGoalStr}
@@ -1336,13 +1625,16 @@ ${Array.isArray(recentHistory) && recentHistory.length > 0 ? `- Recent History: 
 Current Workout Being Replaced:
 - Title: ${currentWorkout.workoutTitle}
 - Type: ${currentWorkout.type}
+- Target Duration: ${currentWorkout.targetDuration || resolveTargetWorkoutMinutes(profile)} mins
 - Target Instructions: ${currentWorkout.targetInstructions || 'N/A'}
 - Sequence Order: ${currentWorkout.sequenceOrder}
 
 Athlete's Adjustment Request / Context:
 "${userNotes}"
 
-Generate a single replacement workout object that directly fulfills their request (e.g., if they asked for non-impact cardio, shorter duration, specific leg soreness adaptation, or a structured interval/tempo session). Keep targetInstructions under 100 characters.
+${buildWorkoutVolumeRubric(profile, { mode: "modify" })}
+
+Generate a single complete replacement workout object that directly fulfills their request (e.g., if they asked for non-impact cardio, a full strength session, shorter duration, specific leg soreness adaptation, or a structured interval/tempo session). Keep targetInstructions under 100 characters.
 CRITICAL TARGET PACE DIRECTIVE: If specifying a target pace (in 'targetPaceZone' or 'intervalTargetPace'), you MUST output a SINGLE discrete target pace in MM:SS format (e.g. '7:08'). NEVER return a range like '7:00-7:15'. Return the exact midpoint.
 CRITICAL STRUCTURED INTERVAL DIRECTIVE: If generating an interval or tempo workout (workoutCategory: 'intervals'):
 - Set 'intervalRepCount' to the integer rep count (e.g. 3, 5, 8).
@@ -1360,9 +1652,12 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     "id": "${currentWorkout.id}",
     "phaseNumber": ${currentWorkout.phaseNumber || 1},
     "sequenceOrder": ${currentWorkout.sequenceOrder || 1},
-    "workoutTitle": "String",
-    "type": "String (MUST be exactly one of: run, walk, bike, swim, easy, fast, long, tempo, interval, recovery, base, aerobic, strength, rest)",
+    "workoutTitle": "String (For strength: anatomical focus only like 'Full Body' or 'Posterior Chain & Core')",
+    "type": "String (MUST be exactly one of: run, walk, bike, swim, easy, fast, long, tempo, interval, recovery, base, aerobic, strength, yoga, stretching, rest)",
     "workoutCategory": "String (MUST be exactly one of: continuous_run, intervals, strength, rest, cross_training)",
+    "targetRPE": "Number (Integer 1 to 5)",
+    "isCircuit": "Boolean (true if circuit, false if linear sets or cardio/rest)",
+    "circuitRounds": "Number (e.g. 3 or 4 if circuit, 0 if linear/cardio)",
     "isSpeedWorkout": Boolean,
     "isBenchmark": Boolean,
     "intervalRepCount": "Number or null (e.g. 3, 5, 8 if intervals, else null)",
@@ -1371,23 +1666,30 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
     "intervalWorkUnit": "String or null ('mins', 'seconds', 'm', 'km', 'mi', else null)",
     "intervalRestSeconds": "Number or null (e.g. 120, 90, 60, else null)",
     "intervalTargetPace": "String or null (Single target pace in MM:SS format, e.g. '7:08', else null)",
-    "targetDistance": "Number (or null)",
-    "targetDuration": "Number (or null)",
+    "targetDistance": "Number or null",
+    "targetDuration": "Number (Target duration in minutes)",
+    "distanceDuration": "String (e.g. '45 mins' or '4.0 mi in 35 mins')",
     "targetInstructions": "String (under 100 chars)",
-    "targetPaceZone": "String (Single MM:SS e.g. '7:08', or easy, goal, tempo, long, or null)",
+    "targetPaceZone": "String or null (Single MM:SS e.g. '7:08', or easy, goal, tempo, long, or null)",
     "jitPreparationTip": "String",
     "strengthGuideReference": null,
     "activities": [
       {
-        "name": "String (e.g., Warmup, Tempo Intervals, Cooldown)",
-        "type": "String (prep, work, cool)",
-        "sets": Number,
+        "name": "String (e.g., Dynamic Warmup, Goblet Squat, Tempo Intervals, Cooldown)",
+        "exerciseKey": "String (lowercase_snake_case e.g. goblet_squat)",
+        "type": "String ('prep', 'work', 'cool')",
+        "sets": "Number (1 per exercise if circuit; 3-4 if linear)",
         "targetType": "String ('time', 'distance', 'reps', 'seconds')",
         "targetValue": Number,
         "targetUnit": "String ('mins', 'm', 'km', 'mi', 'seconds', 'reps')",
+        "minimumViableTarget": Number,
+        "isPerSide": Boolean,
         "restSeconds": Number,
+        "circuitRestSeconds": Number,
+        "equipmentRequired": "String (from Available Equipment or Bodyweight)",
+        "coachingCue": "String (1 short actionable form cue)",
         "targetPace": "String (Single MM:SS e.g. '7:08' or null)",
-        "repsDistanceTime": "String (e.g., 5 mins @ 7:08 (2 min rest))"
+        "repsDistanceTime": "String (e.g., 12 reps, 45s, 5 mins @ 7:08 (2 min rest))"
       }
     ]
   }
@@ -1400,11 +1702,15 @@ Return ONLY a valid JSON object matching exactly this structure without any mark
             thinkingLevel: "LOW"
         });
 
-        const replacement = parsedData.workout || parsedData;
+        const rawReplacement = parsedData.workout || parsedData;
+        const cleanReplacement = sanitizeInlineWorkout(rawReplacement, profile, {
+            type: currentWorkout.type,
+            workoutTitle: currentWorkout.workoutTitle
+        });
         return {
             suggestedIssueTrack: parsedData.suggestedIssueTrack && parsedData.suggestedIssueTrack.area ? parsedData.suggestedIssueTrack : null,
             workout: {
-                ...replacement,
+                ...cleanReplacement,
                 id: currentWorkout.id,
                 phaseNumber: currentWorkout.phaseNumber || 1,
                 sequenceOrder: currentWorkout.sequenceOrder || 1,
@@ -1464,7 +1770,7 @@ ${laterStr}
 
 DECISION FRAMEWORK (choose EXACTLY ONE verdict):
 1. "keep_as_is": The external activity worked a clearly different muscle group or was very light (e.g., upper-body lift or casual walk before an easy run). Athlete can safely do today's planned activity as written.
-2. "reduce_today": Meaningful overlap or moderate fatigue. Dial back today's planned activity (e.g., shorten a 4 mi Tempo into a 15-20 min Z-2 flush or 15 min mobility stretch). Populate "todayReplacement" with the lighter workout object keeping the exact id and sequenceOrder of today's primary uncompleted workout.
+2. "reduce_today": Meaningful overlap or moderate fatigue. Dial back today's planned activity (e.g., shorten a 4 mi Tempo into a 15-20 min Z-2 flush or 15-20 min mobility/stretching flow with 4-5 concrete exercises in "activities"). Populate "todayReplacement" with the lighter workout object keeping the exact id and sequenceOrder of today's primary uncompleted workout.
 3. "satisfy_today": The external activity fully met or exceeded today's training stimulus (e.g., 90 min Z-4 volleyball or long hike on an easy run / strength day). Recommend marking today's planned workout satisfied with zero guilt!
 4. "rebalance_later_jit": In addition to reducing or satisfying today's workout, recommend adjusting ONE later uncompleted workout in the active Flow (e.g., moving tomorrow's Z-4 intervals back by 1 day or softening it so legs/calves recover). Populate "todayAction" ("keep" | "reduce" | "satisfy"), optional "todayReplacement", AND "laterDayAdjustment".
 
@@ -1479,8 +1785,10 @@ Return ONLY a valid JSON object matching this exact schema (no markdown wrappers
     "id": "same id",
     "sequenceOrder": 1,
     "workoutTitle": "Lighter Replacement Title",
-    "type": "easy | recovery | walk | rest | strength | stretching",
+    "type": "easy | recovery | walk | rest | strength | yoga | stretching",
     "workoutCategory": "continuous_run | strength | rest | cross_training",
+    "isCircuit": false,
+    "circuitRounds": 0,
     "isSpeedWorkout": false,
     "isBenchmark": false,
     "targetDistance": null,
@@ -1489,7 +1797,21 @@ Return ONLY a valid JSON object matching this exact schema (no markdown wrappers
     "targetPaceZone": "easy",
     "targetInstructions": "Under 100 chars",
     "jitPreparationTip": "Short tip",
-    "activities": []
+    "strengthGuideReference": null,
+    "activities": [
+      {
+        "name": "String (If strength/yoga/stretching, include 4-5 concrete exercises!)",
+        "type": "prep | work | cool",
+        "sets": 1,
+        "targetType": "reps | seconds | time",
+        "targetValue": 30,
+        "targetUnit": "seconds | reps | mins",
+        "restSeconds": 15,
+        "equipmentRequired": "Bodyweight",
+        "coachingCue": "Short form cue",
+        "repsDistanceTime": "30s"
+      }
+    ]
   } | null,
   "laterDayAdjustment": {
     "targetWorkoutId": "Exact ID from Later Uncompleted Activities",
@@ -1505,6 +1827,11 @@ Return ONLY a valid JSON object matching this exact schema (no markdown wrappers
             model: MODEL_FAST,
             thinkingLevel: "LOW"
         });
+        if (parsed && parsed.todayReplacement) {
+            parsed.todayReplacement = sanitizeInlineWorkout(parsed.todayReplacement, profile, {
+                targetDuration: 20
+            });
+        }
         return parsed;
     } catch (error) {
         console.error("Error evaluating external activity impact:", error);
@@ -1715,7 +2042,7 @@ exports.fetchRaceWeather = onCall({
 });
 
 // -----------------------------------------------------------------------------
-// RACE WEEK PLAYBOOK GENERATOR (Hybrid: Gemini 3.8 Flash for Course Maps, 3.5 Flash-Lite otherwise)
+// RACE WEEK PLAYBOOK GENERATOR (Hybrid: Gemini Helium for Course Maps, 3.5 Flash-Lite otherwise)
 // -----------------------------------------------------------------------------
 function parseTargetDistanceMiles(targetDistance, courseGpxMetrics) {
     if (courseGpxMetrics && Number(courseGpxMetrics.totalDistanceMiles) > 0) {
@@ -1842,7 +2169,7 @@ exports.generateRaceWeekPlaybook = onCall({
 
     const hasGpx = Boolean(courseGpxMetrics && Array.isArray(courseGpxMetrics.mileBreakdowns) && courseGpxMetrics.mileBreakdowns.length > 0);
     const hasImage = !hasGpx && Boolean(courseImageBase64 && String(courseImageBase64).length > 100);
-    // GPX gives exact structured math -> runs fast & cheap on gemini-3.5-flash-lite; only raw image screenshots need 3.8-flash vision!
+    // GPX gives exact structured math -> runs fast & cheap on gemini-3.5-flash-lite; only raw image screenshots need Gemini Helium vision!
     const chosenModel = hasImage ? MODEL_COURSE_VISION : MODEL_FAST;
     const thinkingLevel = hasImage ? "MEDIUM" : "LOW";
 
@@ -2252,7 +2579,7 @@ You have full persistent memory of their body, training history, and active Flow
 ATHLETE PROFILE:
 - Goal Mode: ${profile?.journeyStatus === "open_flow" || profile?.primaryGoal === "open_flow" ? "Open Flow (No Deadline)" : `${profile?.journeyTitle || profile?.primaryGoal || "Fitness"} (${profile?.primaryGoal || "health"})`}
 - Fitness Level: ${profile?.fitnessLevel || "intermediate"} | Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || "N/A"}/mi
-- Schedule: ${profile?.daysAvailable || 4} days/wk, ${profile?.desiredWorkoutLength || 45} mins/day | Equipment: ${equipStr}
+- Schedule: ${profile?.daysAvailable || 4} days/wk, ${resolveTargetWorkoutMinutes(profile)} mins/day | Strength Preference: ${formatStrengthTypePreference(profile)} | Equipment: ${equipStr}
 - Athlete Why: ${profile?.whyMotivation || profile?.why || "N/A"}
 - Ongoing Secondary Goal: ${secGoalStr}
 - Flow Consistency: ${consistencyStr}
@@ -2275,6 +2602,8 @@ STRUCTURED ACTION RULES (User must approve every suggested action with 1 tap —
    - "swap_days": Provide targetWorkoutId (UPCOMING) and integer swapTargetDay (an uncompleted day in Active Flow).
    Otherwise MUST be null.
 
+${buildWorkoutVolumeRubric(profile, { mode: "ask_coach" })}
+
 Return ONLY valid JSON matching this exact schema (no markdown wrappers):
 {
   "answer": "String (concise 2-4 sentence coaching response)",
@@ -2288,18 +2617,46 @@ Return ONLY valid JSON matching this exact schema (no markdown wrappers):
     "replacementWorkout": {
       "id": "same id",
       "sequenceOrder": 1,
-      "workoutTitle": "String",
-      "type": "easy | recovery | walk | bike | swim | strength | yoga | stretching | rest | run",
-      "workoutCategory": "continuous_run | strength | rest | cross_training",
+      "workoutTitle": "String (For strength: anatomical focus only like 'Full Body' or 'Posterior Chain & Core')",
+      "type": "easy | recovery | walk | bike | swim | strength | yoga | stretching | rest | run | tempo | interval | fast",
+      "workoutCategory": "continuous_run | intervals | strength | rest | cross_training",
+      "isCircuit": "Boolean (true if circuit, false if linear sets or cardio/rest)",
+      "circuitRounds": "Number (e.g. 3 or 4 if circuit, 0 if linear/cardio)",
       "isSpeedWorkout": false,
       "isBenchmark": false,
-      "targetDistance": null,
-      "targetDuration": 20,
-      "targetRPE": 2,
-      "targetPaceZone": "easy",
+      "intervalRepCount": "Number or null",
+      "intervalType": "'time' | 'distance' | null",
+      "intervalWorkValue": "Number or null",
+      "intervalWorkUnit": "'mins' | 'seconds' | 'm' | 'km' | 'mi' | null",
+      "intervalRestSeconds": "Number or null",
+      "intervalTargetPace": "String (MM:SS) or null",
+      "targetDistance": "Number or null",
+      "targetDuration": "Number (Target duration in minutes matching athlete budget unless shortened)",
+      "distanceDuration": "String (e.g. '45 mins' or '4.0 mi in 35 mins')",
+      "targetRPE": "Number (Integer 1 to 5)",
+      "targetPaceZone": "String or null (Single MM:SS like '7:08', or easy, tempo, long, or null)",
       "targetInstructions": "Under 100 chars",
       "jitPreparationTip": "Short prep tip",
-      "activities": []
+      "strengthGuideReference": null,
+      "activities": [
+        {
+          "name": "String (e.g. Dynamic Warmup, Goblet Squat, DB RDL, Cooldown)",
+          "exerciseKey": "String (lowercase_snake_case)",
+          "type": "prep | work | cool",
+          "sets": "Number (1 per exercise if circuit; 3-4 if linear)",
+          "targetType": "reps | seconds | time | distance",
+          "targetValue": Number,
+          "targetUnit": "reps | seconds | mins | m | km | mi",
+          "minimumViableTarget": Number,
+          "isPerSide": Boolean,
+          "restSeconds": Number,
+          "circuitRestSeconds": Number,
+          "equipmentRequired": "String",
+          "coachingCue": "String (1 short actionable form cue)",
+          "targetPace": "String (MM:SS) or null",
+          "repsDistanceTime": "String (e.g. '12 reps', '45s', '5 mins @ 7:08')"
+        }
+      ]
     } | null
   } | null
 }`;
@@ -2313,6 +2670,25 @@ Return ONLY valid JSON matching this exact schema (no markdown wrappers):
         const newMonthlySummary = pendingMonthlyRollup
             ? await generateLazyMonthlySummary(geminiApiKey.value(), pendingMonthlyRollup)
             : null;
+        let cleanPatch = parsed.suggestedPlanPatch && parsed.suggestedPlanPatch.action ? parsed.suggestedPlanPatch : null;
+        if (cleanPatch && cleanPatch.action === "modify_today" && cleanPatch.replacementWorkout) {
+            const matchedActive = Array.isArray(activeWorkouts)
+                ? activeWorkouts.find(w => w.id === cleanPatch.targetWorkoutId) || activeWorkouts.find(w => !w.completed)
+                : null;
+            const sanitizedRep = sanitizeInlineWorkout(cleanPatch.replacementWorkout, profile, {
+                type: matchedActive?.type,
+                workoutTitle: matchedActive?.workoutTitle,
+                targetDuration: resolveTargetWorkoutMinutes(profile)
+            });
+            cleanPatch = {
+                ...cleanPatch,
+                replacementWorkout: {
+                    ...sanitizedRep,
+                    id: matchedActive?.id || cleanPatch.targetWorkoutId || sanitizedRep.id,
+                    sequenceOrder: matchedActive?.sequenceOrder || cleanPatch.replacementWorkout.sequenceOrder || 1
+                }
+            };
+        }
         return {
             answer: parsed.answer || "I'm here whenever you need a quick adjustment or second opinion on your Flow.",
             suggestedIssueTrack: parsed.suggestedIssueTrack && parsed.suggestedIssueTrack.area ? {
@@ -2325,7 +2701,7 @@ Return ONLY valid JSON matching this exact schema (no markdown wrappers):
                 value: String(parsed.suggestedMemoryUpdate.value).trim().slice(0, 220),
                 reason: String(parsed.suggestedMemoryUpdate.reason || "").trim().slice(0, 120)
             } : null,
-            suggestedPlanPatch: parsed.suggestedPlanPatch && parsed.suggestedPlanPatch.action ? parsed.suggestedPlanPatch : null,
+            suggestedPlanPatch: cleanPatch,
             newMonthlySummary
         };
     } catch (error) {

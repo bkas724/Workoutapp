@@ -1053,8 +1053,50 @@ function renderNextActivityCard() {
         let isCircuit = !!(nextStep.isCircuit || (typeof nextStep.circuitRounds === 'number' && nextStep.circuitRounds > 1));
         let circuitRounds = typeof nextStep.circuitRounds === 'number' && nextStep.circuitRounds > 0 ? nextStep.circuitRounds : 1;
 
+        let expandedGuideForStep = false;
+        const mapGuideExercisesToActivities = (guide, baseAct = {}) => {
+            if (!guide || !Array.isArray(guide.exercises) || guide.exercises.length === 0) return [];
+            if (typeof guide.circuitRounds === 'number' && guide.circuitRounds > 0) {
+                circuitRounds = guide.circuitRounds;
+            }
+            if (guide.isCircuit !== undefined) {
+                isCircuit = !!guide.isCircuit;
+            }
+            return guide.exercises.map(ex => {
+                let sets = typeof ex.sets === 'number' ? ex.sets : 1;
+                let extractedReps = "";
+                if (ex.targetValue) {
+                    extractedReps = ex.targetValue.toString();
+                }
+
+                const exTargetType = ex.targetType || 'reps';
+                const exTargetUnit = ex.targetUnit || (exTargetType === 'seconds' ? 'seconds' : (exTargetType === 'time' ? 'mins' : (exTargetType === 'distance' ? 'mi' : 'reps')));
+
+                return {
+                    ...baseAct, // Inherits base styling/flags
+                    name: ex.name,
+                    type: 'work',
+                    exerciseKey: ex.exerciseKey,
+                    targetType: exTargetType,
+                    targetValue: ex.targetValue || null,
+                    targetUnit: exTargetUnit,
+                    targetPace: null, // Ensure pace from container doesn't bleed
+                    minimumViableTarget: ex.minimumViableTarget,
+                    isPerSide: !!ex.isPerSide,
+                    restSeconds: ex.restSeconds || null,
+                    circuitRestSeconds: ex.circuitRestSeconds || null,
+                    equipmentRequired: ex.equipmentRequired || 'Bodyweight',
+                    coachingCue: ex.coachingCue || ex.description || '',
+                    repsDistanceTime: ex.setsReps || '',
+                    description: ex.coachingCue || ex.description || '',
+                    sets: sets,
+                    extractedReps: extractedReps,
+                    isExpandedStrength: true
+                };
+            });
+        };
+
         if (nextStep.activities && Array.isArray(nextStep.activities)) {
-            let expandedGuideForStep = false;
             nextStep.activities.forEach(act => {
                 // Check explicit activity properties
                 if (act.isCircuit || (typeof act.circuitRounds === 'number' && act.circuitRounds > 1)) {
@@ -1085,45 +1127,7 @@ function renderNextActivityCard() {
 
                     if (guide && guide.exercises && guide.exercises.length > 0) {
                         expandedGuideForStep = true;
-                        if (typeof guide.circuitRounds === 'number' && guide.circuitRounds > 0) {
-                            circuitRounds = guide.circuitRounds;
-                        }
-                        if (guide.isCircuit !== undefined) {
-                            isCircuit = !!guide.isCircuit;
-                        }
-
-                        guide.exercises.forEach(ex => {
-                            let sets = typeof ex.sets === 'number' ? ex.sets : 1;
-                            let extractedReps = "";
-                            if (ex.targetValue) {
-                                extractedReps = ex.targetValue.toString();
-                            }
-
-                            const exTargetType = ex.targetType || 'reps';
-                            const exTargetUnit = ex.targetUnit || (exTargetType === 'seconds' ? 'seconds' : (exTargetType === 'time' ? 'mins' : (exTargetType === 'distance' ? 'mi' : 'reps')));
-
-                            displayActivities.push({
-                                ...act, // Inherits base styling/flags
-                                name: ex.name,
-                                type: 'work',
-                                exerciseKey: ex.exerciseKey,
-                                targetType: exTargetType,
-                                targetValue: ex.targetValue || null,
-                                targetUnit: exTargetUnit,
-                                targetPace: null, // Ensure pace from container doesn't bleed
-                                minimumViableTarget: ex.minimumViableTarget,
-                                isPerSide: !!ex.isPerSide,
-                                restSeconds: ex.restSeconds || null,
-                                circuitRestSeconds: ex.circuitRestSeconds || null,
-                                equipmentRequired: ex.equipmentRequired || 'Bodyweight',
-                                coachingCue: ex.coachingCue || ex.description || '',
-                                repsDistanceTime: ex.setsReps || '',
-                                description: ex.coachingCue || ex.description || '',
-                                sets: sets,
-                                extractedReps: extractedReps,
-                                isExpandedStrength: true
-                            });
-                        });
+                        displayActivities.push(...mapGuideExercisesToActivities(guide, act));
                         return;
                     }
                 }
@@ -1139,6 +1143,21 @@ function renderNextActivityCard() {
                     isPerSide: !!act.isPerSide
                 });
             });
+        }
+
+        // Defensive fallback: if workout links to a Strength Guide but AI omitted a 'work' placeholder (e.g., only prep + cool), expand guide exercises between prep and cool
+        if (!expandedGuideForStep && nextStep.strengthGuideReference && (nextStep.type === 'strength' || nextStep.workoutCategory === 'strength')) {
+            const fallbackGuide = findStrengthGuide(guidesToSearch, nextStep, nextStep.strengthGuideReference);
+            const expandedFallback = mapGuideExercisesToActivities(fallbackGuide);
+            if (expandedFallback.length > 0) {
+                expandedGuideForStep = true;
+                const firstCoolIdx = displayActivities.findIndex(a => a && a.type === 'cool');
+                if (firstCoolIdx !== -1) {
+                    displayActivities.splice(firstCoolIdx, 0, ...expandedFallback);
+                } else {
+                    displayActivities.push(...expandedFallback);
+                }
+            }
         }
 
         // If circuit was explicitly flagged, guarantee circuitRounds >= 2

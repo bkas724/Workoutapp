@@ -83,6 +83,158 @@
         }
     };
 
+    window.devPreviewProgressiveReview = function (mode = 'race') {
+        if (typeof showProgressiveReviewPanel !== 'function') {
+            alert('Progressive Review panel helpers are not loaded yet.');
+            return;
+        }
+        // Close dev panel so the Review modal is unobstructed
+        isPanelOpen = false;
+        const devPanel = document.getElementById('yf-dev-sim-panel');
+        if (devPanel) devPanel.classList.add('hidden');
+
+        // Clear any prior preview timers
+        if (window.__yfOnboardingBuild && Array.isArray(window.__yfOnboardingBuild._previewTimers)) {
+            window.__yfOnboardingBuild._previewTimers.forEach(t => clearTimeout(t));
+        }
+
+        const now = new Date();
+        const futureDate = (daysAhead) => {
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+        const todayYMD = futureDate(0);
+        const real = (typeof userProfileData !== 'undefined' && userProfileData) ? userProfileData : {};
+        const isOpenFlow = mode === 'open_flow';
+        const isHealth = mode === 'health';
+
+        const sampleData = isOpenFlow ? {
+            primaryGoal: 'open_flow',
+            journeyStatus: 'pending_review',
+            journeyTitle: 'Open Flow',
+            journeyStartDate: todayYMD,
+            fitnessLevel: real.fitnessLevel || 'intermediate',
+            daysAvailable: real.daysAvailable || 4,
+            desiredWorkoutLength: real.desiredWorkoutLength || 45,
+            includeStrength: true,
+            strengthType: real.strengthType || 'full_body',
+            equipmentList: (Array.isArray(real.equipmentList) && real.equipmentList.length > 0)
+                ? real.equipmentList
+                : ['Adjustable Dumbbells', 'Resistance Bands', 'Yoga Mat'],
+            weight: real.weight || 193,
+            targetWeight: null,
+            currentEstimated5k: real.currentEstimated5k || '7:40',
+            whyMotivation: real.whyMotivation || real.why || 'Stay strong, energized, and consistent every week without race stress.'
+        } : (isHealth ? {
+            primaryGoal: 'health',
+            journeyStatus: 'pending_review',
+            journeyTitle: 'Summer Fitness Reset',
+            journeyStartDate: todayYMD,
+            targetDate: futureDate(84),
+            fitnessLevel: 'returning',
+            daysAvailable: 4,
+            desiredWorkoutLength: 45,
+            includeStrength: true,
+            strengthType: 'full_body',
+            equipmentList: ['Dumbbells', 'Resistance Bands', 'Yoga Mat'],
+            weight: 205,
+            targetWeight: 188,
+            whyMotivation: 'Build steady energy for my family and feel confident by summer.',
+            overarchingTheme: '12-Week Sustainable Strength & Aerobic Rebuild',
+            macrocyclePlan: [
+                { phase: 1, theme: 'Habit Rhythm & Joint Prep', simpleDescription: 'Establish 4 guilt-free weekly sessions mixing brisk walks, easy movement, and foundational strength.', detailedDescription: 'Focuses on neuromuscular coordination, tendon prep, and repeatable 45-minute consistency without excessive soreness so momentum sticks.', expectedDurationWeeks: 4 },
+                { phase: 2, theme: 'Metabolic Engine & Lean Strength', simpleDescription: 'Step up full-body strength volume and steady Zone 2 cardio to drive sustainable body composition shifts.', detailedDescription: 'Elevates weekly aerobic capacity and progressive dumbbell resistance while keeping recovery days intentional and well-fueled.', expectedDurationWeeks: 4 },
+                { phase: 3, theme: 'Momentum & Milestone Finish', simpleDescription: 'Consolidate your strength gains and finish strong right into your target date.', detailedDescription: 'Balances progressive cardio intervals with crisp full-body circuits so you arrive at your milestone energized rather than depleted.', expectedDurationWeeks: 4 }
+            ],
+            processGoals: [
+                'Complete 4 intentional 45-minute Flows every week (modify if busy—never zero).',
+                'Hit 7,500+ easy steps on recovery days to support steady fat loss.',
+                'Prioritize lean protein and hydration on both lift and cardio days.'
+            ]
+        } : {
+            primaryGoal: 'race',
+            journeyStatus: 'pending_review',
+            journeyTitle: real.journeyTitle || 'Thanksgiving 5K',
+            journeyStartDate: todayYMD,
+            targetDate: futureDate(98),
+            fitnessLevel: real.fitnessLevel || 'intermediate',
+            daysAvailable: real.daysAvailable || 4,
+            desiredWorkoutLength: real.desiredWorkoutLength || 45,
+            includeStrength: true,
+            strengthType: real.strengthType || 'full_body',
+            equipmentList: (Array.isArray(real.equipmentList) && real.equipmentList.length > 0)
+                ? real.equipmentList
+                : ['Adjustable Dumbbells', 'Resistance Bands', 'Bicycle', 'Yoga Mat'],
+            weight: real.weight || 193,
+            targetWeight: real.targetWeight || 185,
+            dynamicGoalData: {
+                targetDistance: '5K',
+                targetDate: futureDate(98),
+                currentPace: real.currentEstimated5k || '7:40',
+                goalPace: '7:05'
+            },
+            baseline5k: real.currentEstimated5k || '7:40',
+            activeAdjustedGoal: '7:05',
+            whyMotivation: real.whyMotivation || real.why || 'Stay healthy for my wife and kids and get into my best physical shape.',
+            overarchingTheme: '14-Week Sub-22 5K Build — Smart Durability & Speed',
+            macrocyclePlan: [
+                { phase: 1, theme: 'Aerobic Foundation & Durability', simpleDescription: 'Rebuild smooth Zone 2 running rhythm alongside 45-min full-body strength to bullet-proof legs and hips.', detailedDescription: 'Increases mitochondrial density, capillary perfusion, and tendon stiffness with conversational mileage and controlled dumbbell strength before introducing sharp speed.', expectedDurationWeeks: 5 },
+                { phase: 2, theme: 'Lactate Threshold & Cruise Tempo', simpleDescription: 'Introduce sustained threshold intervals to raise the pace you can hold comfortably for 20+ minutes.', detailedDescription: 'Uses structured cruise intervals and tempo blocks anchored to your demonstrated ability so your body clears lactate efficiently without redlining.', expectedDurationWeeks: 5 },
+                { phase: 3, theme: 'VO2max Sharpening & Race Taper', simpleDescription: 'Dial in goal 5K turnover, then trim volume during Race Week so you toe the line springy and fresh.', detailedDescription: 'Combines race-specific 400m/800m repeats with a strategic 40–60% final-week taper for full glycogen supercompensation on Race Day.', expectedDurationWeeks: 4 }
+            ],
+            processGoals: [
+                'Keep easy runs genuinely conversational (Zone 2) so hard days stay sharp.',
+                'Complete every 45-min strength session to protect calves, glutes, and posture.',
+                `Fuel recovery days cleanly to support steady progress toward ${real.targetWeight || 185} lbs.`
+            ]
+        });
+
+        const timers = [];
+        window.__yfOnboardingBuild = {
+            active: true,
+            previewOnly: true,
+            journeyId: 'preview_' + Date.now(),
+            isOpenFlow: isOpenFlow,
+            stage: isOpenFlow ? 'week1' : 'roadmap',
+            week1Promise: null,
+            autoStartOnReady: false,
+            retryFn: null,
+            errorMsg: null,
+            _previewTimers: timers
+        };
+
+        showProgressiveReviewPanel(sampleData, window.__yfOnboardingBuild.stage);
+
+        if (isOpenFlow) {
+            timers.push(setTimeout(() => {
+                if (!window.__yfOnboardingBuild || !window.__yfOnboardingBuild.previewOnly) return;
+                window.__yfOnboardingBuild.stage = 'ready';
+                updateReviewBuildFooterUI();
+                if (window.__yfOnboardingBuild.autoStartOnReady && typeof startFlow === 'function') {
+                    startFlow();
+                }
+            }, 3000));
+        } else {
+            // Step 1 -> Step 2 (Roadmap reveals after 2.8s while Week 1 buffers)
+            timers.push(setTimeout(() => {
+                if (!window.__yfOnboardingBuild || !window.__yfOnboardingBuild.previewOnly) return;
+                window.__yfOnboardingBuild.stage = 'week1';
+                renderReviewRoadmapContent(sampleData);
+                updateReviewBuildFooterUI();
+            }, 2800));
+
+            // Step 2 -> Ready (Week 1 finishes after 6.0s total)
+            timers.push(setTimeout(() => {
+                if (!window.__yfOnboardingBuild || !window.__yfOnboardingBuild.previewOnly) return;
+                window.__yfOnboardingBuild.stage = 'ready';
+                updateReviewBuildFooterUI();
+                if (window.__yfOnboardingBuild.autoStartOnReady && typeof startFlow === 'function') {
+                    startFlow();
+                }
+            }, 6000));
+        }
+    };
+
     window.devSeedTestRaceProfile = async function () {
         if (!window.db) {
             alert('Firestore not initialized.');
@@ -374,6 +526,21 @@
                         <button data-dev-clock="07:25" onclick="devSetClockTime('07:25')">7:25 AM</button>
                         <button data-dev-clock="07:50" onclick="devSetClockTime('07:50')">7:50 AM</button>
                         <button data-dev-clock="08:05" onclick="devSetClockTime('08:05')">8:05 AM</button>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5 pt-1 border-t border-slate-800/80">
+                    <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Preview Review UI (0 API Cost)</span>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="devPreviewProgressiveReview('race')" class="py-1.5 px-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 font-bold text-[10px] cursor-pointer">
+                            Race
+                        </button>
+                        <button onclick="devPreviewProgressiveReview('health')" class="py-1.5 px-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-[10px] cursor-pointer">
+                            Health
+                        </button>
+                        <button onclick="devPreviewProgressiveReview('open_flow')" class="py-1.5 px-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 font-bold text-[10px] cursor-pointer">
+                            Open Flow
+                        </button>
                     </div>
                 </div>
 

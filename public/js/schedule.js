@@ -654,9 +654,22 @@ async function submitSingleWorkoutModification() {
                 });
 
                 if (result.data && result.data.workout) {
-                    const newWorkout = result.data.workout;
+                    const newWorkout = {
+                        ...result.data.workout,
+                        ...(currentWorkout.blockId ? { blockId: currentWorkout.blockId } : {}),
+                        ...(currentWorkout.expectedBlockLength ? { expectedBlockLength: currentWorkout.expectedBlockLength } : {}),
+                        ...(currentWorkout.journeyId ? { journeyId: currentWorkout.journeyId } : {}),
+                        ...(currentWorkout.isOpenFlow !== undefined ? { isOpenFlow: currentWorkout.isOpenFlow } : {}),
+                        ...(currentWorkout.isBridgeBlock !== undefined ? { isBridgeBlock: currentWorkout.isBridgeBlock } : {}),
+                        ...(currentWorkout.isRaceWeekBlock !== undefined ? { isRaceWeekBlock: currentWorkout.isRaceWeekBlock } : {}),
+                        ...(currentWorkout.isVictoryLap !== undefined ? { isVictoryLap: currentWorkout.isVictoryLap } : {}),
+                        strengthGuideReference: result.data.workout.strengthGuideReference !== undefined ? result.data.workout.strengthGuideReference : null
+                    };
+                    if (typeof clearCockpitProgress === 'function') {
+                        clearCockpitProgress(activeSwapWorkoutId);
+                    }
                     const workoutDocRef = db.collection("users").doc(userId).collection("active_phase").doc(activeSwapWorkoutId);
-                    await workoutDocRef.set(newWorkout, { merge: true });
+                    await workoutDocRef.set(newWorkout);
 
                     const idx = activePhaseWorkouts.findIndex(w => w.id === activeSwapWorkoutId);
                     if (idx !== -1) {

@@ -69,8 +69,11 @@ The intake collects enduring Athlete Profile metrics alongside your chosen train
 * **Desired Workout Duration & Weekly Cadence**: Preferred days/week and minutes/session (e.g., 4 days/week, 45 minutes).
 * **Hardware & Equipment Inventory**: Available cross-training tools (Treadmill, Dumbbells, Pull-up Bar, Bicycle).
 
-### 2.3 Macrocycle AI Generation & Review
-For **Distance / Race** and **Health / Milestone** goals, the AI Engine generates a customized multi-phase macrocycle roadmap (computing exact weeks from your Target Date whenever provided). Choosing **Open Flow (No Deadline)** skips the macrocycle review and launches straight into Week 1.
+### 2.3 Progressive Goal Review & Background Week 1 Pre-Buffering
+The moment you tap **Build My Plan** (or **Launch Open Flow**), YourFlow opens a compact, zero-scroll mobile-first **Progressive Review Screen** immediately with zero blocking loader wall:
+* **Instant Compact Fact Bar**: Displays your goal title & horizon pill, inline target chips (starting ➔ target pace and/or weight), and a single-line weekly cadence summary (`days/wk · mins · strength focus`) at `t = 0s` while Coach runs in the background.
+* **Horizontal Snap-Carousel Phases & Focus Habits**: For **Distance / Race** and **Health / Milestone** goals, pulsing horizontal phase skeletons swap in-place into a touch-friendly horizontal scroll-snap carousel (peeking the next/previous card at the edges and snapping flush on the first and last cards, with clickable indicator dots) alongside your **Focus Habits**—all fitting comfortably on a mobile screen without vertical scrolling while Week 1 workouts, strength guides, and fueling insights pre-buffer automatically in the background. Tapping **Start Your Flow** enters Home immediately once ready—or smoothly finishes buffering if you tap early.
+* **Open Flow (No Deadline)**: Displays your compact fact bar and three Open Flow highlights while crafting your first rolling Flow and transitions straight into Home as soon as it lands.
 
 ---
 

@@ -575,25 +575,38 @@ async function applyExternalActivityRecommendation() {
             batch.update(phaseRef.doc(targetToday.id), patch);
         } else if (todayAction === 'reduce' && targetToday && rec.todayReplacement) {
             const rep = rec.todayReplacement;
+            const resolvedIsCircuit = Boolean(rep.isCircuit || (typeof rep.circuitRounds === 'number' && rep.circuitRounds > 1));
             const updatedDoc = {
                 ...targetToday,
                 workoutTitle: rep.workoutTitle || targetToday.workoutTitle,
                 type: rep.type || targetToday.type,
                 workoutCategory: rep.workoutCategory || targetToday.workoutCategory || 'cross_training',
+                isCircuit: resolvedIsCircuit,
+                circuitRounds: resolvedIsCircuit ? Math.max(2, Number(rep.circuitRounds) || 3) : 0,
                 isSpeedWorkout: false,
                 isBenchmark: false,
+                intervalRepCount: null,
+                intervalType: null,
+                intervalWorkValue: null,
+                intervalWorkUnit: null,
+                intervalRestSeconds: null,
+                intervalTargetPace: null,
                 targetDistance: rep.targetDistance !== undefined ? rep.targetDistance : null,
                 targetDuration: rep.targetDuration || 20,
                 targetRPE: rep.targetRPE || 2,
-                targetPaceZone: rep.targetPaceZone || 'easy',
-                distanceDuration: rep.targetDistance ? `${rep.targetDistance} mi` : `${rep.targetDuration || 20} mins`,
+                targetPaceZone: rep.targetPaceZone !== undefined ? rep.targetPaceZone : 'easy',
+                distanceDuration: rep.distanceDuration || (rep.targetDistance ? `${rep.targetDistance} mi` : `${rep.targetDuration || 20} mins`),
                 targetInstructions: rep.targetInstructions || 'Lighter recovery-friendly effort after your earlier activity.',
                 jitPreparationTip: rep.jitPreparationTip || targetToday.jitPreparationTip || 'Keep it relaxed and hydrated.',
+                strengthGuideReference: null,
                 activities: Array.isArray(rep.activities) ? rep.activities : [],
                 adaptedByExternalActivity: true
             };
+            if (typeof clearCockpitProgress === 'function') {
+                clearCockpitProgress(targetToday.id);
+            }
             Object.assign(targetToday, updatedDoc);
-            batch.set(phaseRef.doc(targetToday.id), updatedDoc, { merge: true });
+            batch.set(phaseRef.doc(targetToday.id), updatedDoc);
         }
 
         // 2. Apply optional later-day rebalance

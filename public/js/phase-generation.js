@@ -239,6 +239,7 @@ async function buildEliteCoachPayload(userDocRef, activeWorkouts, userProfile, g
         daysAvailable: userProfile?.daysAvailable,
         desiredWorkoutLength: userProfile?.desiredWorkoutLength,
         includeStrength: userProfile?.includeStrength,
+        strengthType: userProfile?.strengthType || null,
         trainingFocusRatio: userProfile?.trainingFocusRatio,
         equipmentList: userProfile?.equipmentList,
         why: userProfile?.why || userProfile?.whyMotivation,
