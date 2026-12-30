@@ -65,7 +65,7 @@ The intake collects enduring Athlete Profile metrics alongside your chosen train
 * **Three Goal Modes**:
   1. **Health / General Fitness**: Build healthy habits, lose weight, or prep for an **optional Target Milestone Date** (e.g., Wedding, Vacation, Season Start). Includes a **4-Tier AI Target Weight Calculator (`Propose`)** that evaluates your body metrics, fitness level, schedule, and target date to suggest 4 medically safe tiers (`Gentle`, `Steady`, `Ambitious`, `Peak Focus`) respecting BMI `18.5` floors and weight-class weekly caps.
   2. **Distance / Race Goal**: Structured multi-phase preparation toward a specific race distance, date, and target pace (with 4-tier AI Pace Proposals and automatic Race Week Hub).
-  3. **Open Flow (No Deadline)**: Rolling 7-day Flows right from Day 1 (or seamlessly after any Goal / Victory Lap) with no multi-phase roadmap or countdown deadline—driven by your Athlete Why, ability, days/time budget, equipment, Ongoing Secondary Goal, and Scheduled Activities.
+  3. **Open Flow (No Deadline)**: Flexible rolling 7-day blocks right from Day 1 (or seamlessly after any Goal / Victory Lap) with no multi-phase roadmap or countdown deadline—anchored directly to a user-written broad goal (e.g., *"Get healthy, lose weight, move 5 days a week"*), Athlete Why, fitness level, weekly schedule, equipment, Ongoing Secondary Goal, and Scheduled Activities.
 * **Desired Workout Duration & Weekly Cadence**: Preferred days/week and minutes/session (e.g., 4 days/week, 45 minutes).
 * **Hardware & Equipment Inventory**: Available cross-training tools (Treadmill, Dumbbells, Pull-up Bar, Bicycle).
 

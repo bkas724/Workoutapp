@@ -768,7 +768,13 @@ exports.generateWorkoutBlock = onCall({
     } else if (isBridgeBlock) {
         blockModeDirective = `1. PRE-RACE BRIDGE BLOCK DIRECTIVE: The athlete is ${resolvedDaysUntil !== null ? resolvedDaysUntil : targetDays + 7} days from Race Day (${targetDays} days before Race Week begins). Generate an EXACT ${targetDays}-day bridge block (sequenceOrder 1 through ${targetDays}) so finishing this block lands them cleanly at the start of Race Week (7 days out). Include 1 sharp goal-pace touch/tune-up without creating excessive fatigue, plus steady aerobic maintenance and recovery.`;
     } else if (effectiveOpenFlow) {
-        blockModeDirective = `1. OPEN FLOW MODE (GOAL-FREE ROLLING FLOW — NO MULTI-STAGE DEADLINE): The athlete is training in open-ended Open Flow mode driven directly by their Athlete Profile (Ability/Fitness Level: ${profile?.fitnessLevel || 'intermediate'}, Current Pace: ~${abilityPace}/mi, Days Available: ${profile?.daysAvailable || 4}/wk, Daily Time Budget: ${profile?.desiredWorkoutLength || 45} mins/day, Athlete Why: "${profile?.why || 'Stay healthy and active'}")${openFlowFocus ? `. Weekly Steering Preference: "${openFlowFocus}"` : ''}. Generate a balanced, energizing ${targetDays}-day Flow that maintains fitness, progresses smoothly from their recent 14-day history, honors their time and equipment limits, and gives meaningful room to any enabled Ongoing Secondary Goal without peaking/race pressure.`;
+        const rawOpenTitle = String(profile?.journeyTitle || '').trim();
+        const customOpenTitle = (rawOpenTitle && rawOpenTitle.toLowerCase() !== 'open flow') ? rawOpenTitle : '';
+        const rawOpenDesc = String(profile?.journeyDescription || '').trim();
+        const customOpenDesc = (rawOpenDesc && !/^rolling weekly flows tailored/i.test(rawOpenDesc)) ? rawOpenDesc : '';
+        const broadGoalSummary = [customOpenTitle, customOpenDesc].filter(Boolean).join(' — ');
+        const athleteWhyText = String(profile?.whyMotivation || profile?.why || 'Stay healthy and active').trim();
+        blockModeDirective = `1. OPEN FLOW MODE (FLEXIBLE ROLLING FLOW — NO RIGID DEADLINE): The athlete is training in open-ended Open Flow mode anchored directly to their personal Broad Goal${broadGoalSummary ? `: "${broadGoalSummary}"` : ' (General Fitness & Consistency)'} and Athlete Why: "${athleteWhyText}". Profile: Ability/Fitness Level: ${profile?.fitnessLevel || 'intermediate'}, Current Pace: ~${abilityPace}/mi, Days Available: ${profile?.daysAvailable || 4}/wk, Daily Time Budget: ${profile?.desiredWorkoutLength || 45} mins/day${openFlowFocus ? `, Weekly Steering Preference: "${openFlowFocus}"` : ''}. Generate a balanced, energizing ${targetDays}-day block whose workout mix, modality balance, and coaching cues actively support their stated Broad Goal${broadGoalSummary ? ` ("${broadGoalSummary}")` : ''}, progress smoothly from recent history, honor their time and equipment limits, and leave room for any enabled Ongoing Secondary Goal without race-peaking pressure.`;
     }
 
     const secondaryGoalDirective = secondaryGoal ? `
@@ -2573,11 +2579,21 @@ exports.askCoach = onCall({
         ? `${trainingMetrics.recentJITConsistency.score}% (${trainingMetrics.recentJITConsistency.rating})`
         : "N/A";
 
+    const isAskOpenFlow = profile?.journeyStatus === "open_flow" || profile?.primaryGoal === "open_flow";
+    const openFlowGoalLabel = (() => {
+        const t = String(profile?.journeyTitle || "").trim();
+        const d = String(profile?.journeyDescription || "").trim();
+        const parts = [];
+        if (t && t.toLowerCase() !== "open flow") parts.push(t);
+        if (d && !/^rolling weekly flows tailored/i.test(d)) parts.push(d);
+        return parts.length > 0 ? `Open Flow — Goal: "${parts.join(" — ")}"` : "Open Flow (Flexible, No Deadline)";
+    })();
+
     const prompt = `You are the athlete's dedicated, guilt-free YourFlow AI Coach.
 You have full persistent memory of their body, training history, and active Flow. Answer directly, warmly, and concisely (2–4 sentences max) without unnecessary fluff or asking questions already answered in their profile/memory.
 
 ATHLETE PROFILE:
-- Goal Mode: ${profile?.journeyStatus === "open_flow" || profile?.primaryGoal === "open_flow" ? "Open Flow (No Deadline)" : `${profile?.journeyTitle || profile?.primaryGoal || "Fitness"} (${profile?.primaryGoal || "health"})`}
+- Goal Mode: ${isAskOpenFlow ? openFlowGoalLabel : `${profile?.journeyTitle || profile?.primaryGoal || "Fitness"} (${profile?.primaryGoal || "health"})`}
 - Fitness Level: ${profile?.fitnessLevel || "intermediate"} | Est. Pace: ${profile?.currentEstimated5k || profile?.baseline5k || "N/A"}/mi
 - Schedule: ${profile?.daysAvailable || 4} days/wk, ${resolveTargetWorkoutMinutes(profile)} mins/day | Strength Preference: ${formatStrengthTypePreference(profile)} | Equipment: ${equipStr}
 - Athlete Why: ${profile?.whyMotivation || profile?.why || "N/A"}

@@ -166,10 +166,11 @@ function renderReviewAthleteSnapshot(data) {
 
     const isOpenFlow = data.primaryGoal === 'open_flow' || data.journeyStatus === 'open_flow';
     const isRace = data.primaryGoal === 'race';
-    const title = escapeReviewHtml(data.journeyTitle || (isOpenFlow ? 'Open Flow' : 'Your Goal'));
+    const rawTitle = (data.journeyTitle || '').trim();
+    const title = escapeReviewHtml(isOpenFlow ? 'Open Flow' : (rawTitle || 'Your Goal'));
     const targetDateStr = data.targetDate || data.dynamicGoalData?.targetDate || null;
 
-    let horizonLabel = isOpenFlow ? 'Rolling' : '12w Build';
+    let horizonLabel = isOpenFlow ? 'Flexible' : '12w Build';
     if (!isOpenFlow && targetDateStr) {
         const td = typeof parseLocalDate === 'function' ? parseLocalDate(targetDateStr) : new Date(targetDateStr);
         const now = typeof getAppNow === 'function' ? getAppNow() : new Date();
@@ -180,79 +181,106 @@ function renderReviewAthleteSnapshot(data) {
         }
     }
 
-    const metrics = [];
-
-    if (isRace) {
-        const curPace = data.dynamicGoalData?.currentPace || data.currentEstimated5k || data.baseline5k || null;
-        const goalPace = data.dynamicGoalData?.goalPace || data.activeAdjustedGoal || null;
-        const distLabel = data.dynamicGoalData?.targetDistance || data.targetDistance || '5K';
-        if (curPace || goalPace) {
-            const paceDelta = (curPace && goalPace) ? formatReviewPaceDelta(curPace, goalPace) : '';
-            const paceValues = (curPace && goalPace && curPace !== goalPace)
-                ? `<span class="text-slate-400 text-xs font-semibold">${escapeReviewHtml(curPace)}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`
-                : `<span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace || curPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`;
-            metrics.push({
-                icon: 'fa-stopwatch',
-                label: `${distLabel} Pace`,
-                valuesHtml: paceValues,
-                delta: paceDelta
-            });
-        }
-    }
-
+    let metricsHtml = '';
     const curW = data.weight ? parseFloat(data.weight) : null;
     const tarW = data.targetWeight ? parseFloat(data.targetWeight) : null;
-    if (curW || tarW) {
-        let weightValues = '';
-        let weightDelta = '';
-        if (curW && tarW && Math.abs(curW - tarW) >= 0.5) {
-            const delta = parseFloat((tarW - curW).toFixed(1));
-            weightDelta = `${delta > 0 ? '+' : ''}${delta} lb`;
-            weightValues = `<span class="text-slate-400 text-xs font-semibold">${curW}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
-        } else if (tarW) {
-            weightValues = `<span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
-        } else {
-            weightValues = `<span class="text-white text-sm sm:text-base font-black">${curW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
-        }
-        metrics.push({
-            icon: 'fa-weight-scale',
-            label: 'Weight',
-            valuesHtml: weightValues,
-            delta: weightDelta
-        });
-    }
 
-    let metricsHtml = '';
-    if (metrics.length === 1) {
-        const m = metrics[0];
+    if (isOpenFlow) {
+        const customTitle = (rawTitle && rawTitle.toLowerCase() !== 'open flow') ? rawTitle : '';
+        const rawDesc = (data.journeyDescription || '').trim();
+        const isBoilerplateDesc = /^rolling weekly flows tailored/i.test(rawDesc);
+        const customDesc = (!isBoilerplateDesc && rawDesc && rawDesc.toLowerCase() !== customTitle.toLowerCase()) ? rawDesc : '';
+        const whyFallback = (data.whyMotivation || data.why || '').trim();
+        const primaryGoalLine = customTitle || customDesc || whyFallback || 'Stay active, strong, and moving consistently at your own pace.';
+        const secondaryGoalLine = (customTitle && customDesc) ? customDesc : '';
+
+        let targetWeightBadge = '';
+        if (tarW && curW && Math.abs(curW - tarW) >= 0.5) {
+            targetWeightBadge = `<span class="shrink-0 font-mono text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 whitespace-nowrap">${curW} → ${tarW} lb</span>`;
+        } else if (tarW) {
+            targetWeightBadge = `<span class="shrink-0 font-mono text-[10px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 whitespace-nowrap">${tarW} lb</span>`;
+        }
+
         metricsHtml = `
-            <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <i class="fa-solid ${m.icon} text-indigo-400/90 text-xs"></i>
-                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">${escapeReviewHtml(m.label)}</span>
+            <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-bold text-slate-100 leading-snug">${escapeReviewHtml(primaryGoalLine)}</div>
+                    ${secondaryGoalLine ? `<div class="text-[11px] text-slate-400 leading-snug mt-0.5 line-clamp-2">${escapeReviewHtml(secondaryGoalLine)}</div>` : ''}
                 </div>
-                <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
-                    ${m.valuesHtml}
-                </div>
-                ${m.delta ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 shrink-0">${escapeReviewHtml(m.delta)}</span>` : '<span class="w-4 shrink-0"></span>'}
+                ${targetWeightBadge}
             </div>`;
-    } else if (metrics.length >= 2) {
-        metricsHtml = `
-            <div class="grid grid-cols-2 gap-2">
-                ${metrics.map(m => `
-                    <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3 py-2.5 flex flex-col justify-between gap-2">
-                        <div class="flex items-center justify-between gap-1.5">
-                            <div class="flex items-center gap-1.5 min-w-0">
-                                <i class="fa-solid ${m.icon} text-indigo-400/90 text-[11px] shrink-0"></i>
-                                <span class="text-[9px] font-black text-slate-400 uppercase tracking-wider truncate">${escapeReviewHtml(m.label)}</span>
+    } else {
+        const metrics = [];
+
+        if (isRace) {
+            const curPace = data.dynamicGoalData?.currentPace || data.currentEstimated5k || data.baseline5k || null;
+            const goalPace = data.dynamicGoalData?.goalPace || data.activeAdjustedGoal || null;
+            const distLabel = data.dynamicGoalData?.targetDistance || data.targetDistance || '5K';
+            if (curPace || goalPace) {
+                const paceDelta = (curPace && goalPace) ? formatReviewPaceDelta(curPace, goalPace) : '';
+                const paceValues = (curPace && goalPace && curPace !== goalPace)
+                    ? `<span class="text-slate-400 text-xs font-semibold">${escapeReviewHtml(curPace)}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`
+                    : `<span class="text-white text-sm sm:text-base font-black">${escapeReviewHtml(goalPace || curPace)}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">/mi</span>`;
+                metrics.push({
+                    icon: 'fa-stopwatch',
+                    label: `${distLabel} Pace`,
+                    valuesHtml: paceValues,
+                    delta: paceDelta
+                });
+            }
+        }
+
+        if (curW || tarW) {
+            let weightValues = '';
+            let weightDelta = '';
+            if (curW && tarW && Math.abs(curW - tarW) >= 0.5) {
+                const delta = parseFloat((tarW - curW).toFixed(1));
+                weightDelta = `${delta > 0 ? '+' : ''}${delta} lb`;
+                weightValues = `<span class="text-slate-400 text-xs font-semibold">${curW}</span><i class="fa-solid fa-arrow-right text-[9px] text-emerald-400/80 mx-1.5"></i><span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+            } else if (tarW) {
+                weightValues = `<span class="text-white text-sm sm:text-base font-black">${tarW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+            } else {
+                weightValues = `<span class="text-white text-sm sm:text-base font-black">${curW}</span><span class="text-[10px] text-slate-500 font-normal ml-0.5">lbs</span>`;
+            }
+            metrics.push({
+                icon: 'fa-weight-scale',
+                label: 'Weight',
+                valuesHtml: weightValues,
+                delta: weightDelta
+            });
+        }
+
+        if (metrics.length === 1) {
+            const m = metrics[0];
+            metricsHtml = `
+                <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <i class="fa-solid ${m.icon} text-indigo-400/90 text-xs"></i>
+                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">${escapeReviewHtml(m.label)}</span>
+                    </div>
+                    <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
+                        ${m.valuesHtml}
+                    </div>
+                    ${m.delta ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 shrink-0">${escapeReviewHtml(m.delta)}</span>` : '<span class="w-4 shrink-0"></span>'}
+                </div>`;
+        } else if (metrics.length >= 2) {
+            metricsHtml = `
+                <div class="grid grid-cols-2 gap-2">
+                    ${metrics.map(m => `
+                        <div class="bg-slate-950/75 border border-white/[0.07] rounded-2xl px-3 py-2.5 flex flex-col justify-between gap-2">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <i class="fa-solid ${m.icon} text-indigo-400/90 text-[11px] shrink-0"></i>
+                                    <span class="text-[9px] font-black text-slate-400 uppercase tracking-wider truncate">${escapeReviewHtml(m.label)}</span>
+                                </div>
+                                ${m.delta ? `<span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 shrink-0">${escapeReviewHtml(m.delta)}</span>` : ''}
                             </div>
-                            ${m.delta ? `<span class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 shrink-0">${escapeReviewHtml(m.delta)}</span>` : ''}
-                        </div>
-                        <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
-                            ${m.valuesHtml}
-                        </div>
-                    </div>`).join('')}
-            </div>`;
+                            <div class="font-mono leading-none tracking-tight whitespace-nowrap flex items-baseline">
+                                ${m.valuesHtml}
+                            </div>
+                        </div>`).join('')}
+                </div>`;
+        }
     }
 
     const strLabels = {
@@ -301,15 +329,15 @@ function renderReviewOpenFlowFacts() {
         <div class="px-0.5 py-1 space-y-2.5 text-left text-xs text-slate-200/95">
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-layer-group text-indigo-400 text-[11px] w-4 text-center shrink-0"></i>
-                <span>7 tailored sessions at a time — fresh block when you finish</span>
+                <span>New 7-day block generates when you're ready for it.</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-sliders text-indigo-400 text-[11px] w-4 text-center shrink-0"></i>
-                <span>Intensity and pacing adapt automatically to your RPE</span>
+                <span>Workouts tuned to your needs and fitness level.</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-shield-heart text-emerald-400 text-[11px] w-4 text-center shrink-0"></i>
-                <span>No rigid calendar dates or missed-day guilt</span>
+                <span>Add a race or target goal anytime you're ready. No guilt.</span>
             </div>
         </div>
     `;
@@ -503,7 +531,7 @@ function updateReviewBuildFooterUI() {
             pill.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-400 text-[10px]"></i><span>AI paused — retry or use starter Flow</span>`;
         } else {
             pill.className = 'inline-flex items-center gap-1.5 text-emerald-300 text-[11px] font-bold';
-            const okMsg = st.isOpenFlow ? 'Your Open Flow is unlocked' : 'Week 1 unlocked — ready to roll';
+            const okMsg = st.isOpenFlow ? 'First workout block is ready' : 'Week 1 unlocked — ready to roll';
             pill.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i><span>${okMsg}</span>`;
         }
     }
@@ -516,11 +544,11 @@ function updateReviewBuildFooterUI() {
         } else if (st.stage === 'week1' && st.autoStartOnReady) {
             startBtn.disabled = true;
             startBtn.className = 'w-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 px-5 py-3 rounded-xl font-bold transition-all duration-300 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-wait';
-            startBtn.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-emerald-300 text-xs"></i> ${st.isOpenFlow ? 'Launching Open Flow...' : 'Finishing Week 1...'}`;
+            startBtn.innerHTML = `<i class="fa-solid fa-circle-notch animate-spin text-emerald-300 text-xs"></i> ${st.isOpenFlow ? 'Building First Block...' : 'Finishing Week 1...'}`;
         } else if (st.stage === 'week1') {
             startBtn.disabled = false;
             startBtn.className = 'w-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-400/35 px-5 py-3 rounded-xl font-bold transition-all duration-300 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
-            startBtn.innerHTML = `${st.isOpenFlow ? 'Launch When Ready' : 'Start When Ready'} <i class="fa-solid fa-arrow-right text-xs"></i>`;
+            startBtn.innerHTML = `Start When Ready <i class="fa-solid fa-arrow-right text-xs"></i>`;
         } else if (st.stage === 'error') {
             startBtn.disabled = false;
             startBtn.className = 'w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 px-5 py-3 rounded-xl font-black transition-all duration-300 shadow-lg shadow-emerald-500/20 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
@@ -528,7 +556,7 @@ function updateReviewBuildFooterUI() {
         } else {
             startBtn.disabled = false;
             startBtn.className = 'w-full bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 px-5 py-3 rounded-xl font-black transition-all duration-300 shadow-lg shadow-emerald-500/30 ring-1 ring-emerald-300/40 text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer';
-            startBtn.innerHTML = `${st.isOpenFlow ? 'Launch Open Flow' : 'Start Your Flow'} <i class="fa-solid fa-arrow-right text-xs"></i>`;
+            startBtn.innerHTML = `Start Your Flow <i class="fa-solid fa-arrow-right text-xs"></i>`;
         }
     }
 }
@@ -1862,6 +1890,11 @@ function selectGoal(goal) {
     if (titleWrap) titleWrap.classList.remove('hidden');
     if (descWrap) descWrap.classList.remove('hidden');
 
+    const titleInput = document.getElementById('intake-title');
+    const descInput = document.getElementById('intake-goal-desc');
+    if (titleInput) titleInput.placeholder = 'e.g. Lucky Charm 5K or Wedding Ready';
+    if (descInput) descInput.placeholder = 'e.g. Hilly spring course — aiming for strong negative splits, or lose 15 lbs feeling strong by our wedding.';
+
     const descBrandNew = document.getElementById('desc-brand_new');
     const descReturning = document.getElementById('desc-returning');
     const descIntermediate = document.getElementById('desc-intermediate');
@@ -1901,9 +1934,13 @@ function selectGoal(goal) {
         }
         if (openFlowForm) openFlowForm.classList.remove('hidden');
         if (strengthForm) strengthForm.classList.remove('hidden');
-        if (descWrap) descWrap.classList.add('hidden');
-        const titleInput = document.getElementById('intake-title');
-        if (titleInput && !titleInput.value.trim()) titleInput.value = 'Open Flow';
+        if (titleInput) {
+            if (titleInput.value.trim().toLowerCase() === 'open flow') titleInput.value = '';
+            titleInput.placeholder = 'e.g. Get healthy, lose weight, move 5 days a week';
+        }
+        if (descInput) {
+            descInput.placeholder = 'Optional: any extra details to help Coach tailor your weekly workouts.';
+        }
         if (buildBtn) buildBtn.innerHTML = `<i class="fa-solid fa-infinity"></i> Launch Open Flow`;
 
         if (descBrandNew) descBrandNew.innerText = "Starting fresh at an easy, repeatable weekly rhythm.";
@@ -2254,7 +2291,7 @@ async function submitOnboardingForm() {
         why: why,
         desiredWorkoutLength: minsAvailable,
         journeyTitle: resolvedTitle,
-        journeyDescription: isOpenFlowGoal ? 'Rolling weekly Flows tailored to your Athlete Why and schedule.' : (goalDescStr || goalsStr || null),
+        journeyDescription: goalDescStr || goalsStr || null,
         whyMotivation: why,
         journeyStartDate: todayStr,
         startingWeight: weight,

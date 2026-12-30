@@ -111,7 +111,8 @@
         const sampleData = isOpenFlow ? {
             primaryGoal: 'open_flow',
             journeyStatus: 'pending_review',
-            journeyTitle: 'Open Flow',
+            journeyTitle: 'Get healthy, stay strong & move every week',
+            journeyDescription: '',
             journeyStartDate: todayYMD,
             fitnessLevel: real.fitnessLevel || 'intermediate',
             daysAvailable: real.daysAvailable || 4,
