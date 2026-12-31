@@ -947,8 +947,8 @@
 
         // Hook into existing switchTab to load data when tab is opened
         const originalSwitchTab = switchTab;
-        switchTab = function (tabId) {
-            originalSwitchTab(tabId);
+        switchTab = function (tabId, subTab) {
+            originalSwitchTab(tabId, subTab);
             if (tabId === 'turkey-trot') {
                 loadTurkeyTrotData();
                 // Ensure userId exists before checking

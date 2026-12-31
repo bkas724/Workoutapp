@@ -35,6 +35,9 @@ function updateOverallProgressMeter() {
 
 function updateTimelineView(phaseIndex) {
             const data = userProfileData || {};
+            if (typeof syncPlanPhaseSummaryStrip === 'function') {
+                syncPlanPhaseSummaryStrip(data);
+            }
             const isOpenFlow = data.journeyStatus === 'open_flow' || data.primaryGoal === 'open_flow';
             const isVictoryLap = data.journeyStatus === 'recovery_lap';
             const titleEl = document.getElementById('journey-section-title');

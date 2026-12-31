@@ -32,22 +32,11 @@ function syncRaceWeekNavAndBanners() {
     const days = profile && typeof getDaysUntilRace === 'function' ? getDaysUntilRace(profile) : null;
     const inWindow = isInRaceWeekWindow(profile);
 
-    // 1. Dynamically morph Nav Slot #4 (Strength Library <-> Race Week Hub) during Race Week
-    const slotBtn = document.getElementById('nav-btn-strength');
-    if (slotBtn) {
-        if (inWindow) {
-            slotBtn.setAttribute('onclick', "switchTab('race-week')");
-            slotBtn.title = 'Race Week Hub';
-            slotBtn.innerHTML = `
-                <div class="relative flex flex-col items-center">
-                    <i class="fa-solid fa-flag-checkered text-xl md:text-2xl text-amber-400"></i>
-                    <span class="absolute -top-1 -right-2 w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                </div>`;
-        } else {
-            slotBtn.setAttribute('onclick', "switchTab('strength')");
-            slotBtn.title = 'Strength Library';
-            slotBtn.innerHTML = `<i class="fa-solid fa-dumbbell text-xl md:text-2xl"></i>`;
-        }
+    // 1. Dynamically expand the 4-icon Nav Bar to 5 icons (+ Race Week Hub) during Race Week (0-10d out)
+    const rwNavBtn = document.getElementById('nav-btn-race-week');
+    if (rwNavBtn) {
+        rwNavBtn.classList.toggle('hidden', !inWindow);
+        rwNavBtn.classList.toggle('flex', inWindow);
     }
 
     // 2. Home Tab: Guilt-Free Taper Override Banner (0-7 days out when still on a normal build block)

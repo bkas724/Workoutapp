@@ -297,28 +297,22 @@
                 desc: 'Dynamically calculated movement tips, hydration guidelines, and tiered nutrition meals tailored to rest, light, or hard workout days.'
             },
             {
+                targetId: 'nav-btn-plan',
+                tab: 'plan',
+                title: '6. Plan Tab (Flow, Roadmap & Strength)',
+                desc: 'Your unified training hub! Switch between your Active Flow, Goal Roadmap & Weekly Anchors, and Strength Library from one clean tab.'
+            },
+            {
+                targetId: 'nav-btn-coach',
+                tab: 'coach',
+                title: '7. Coach & My Notebook Tab',
+                desc: 'Ask Coach to adjust today\'s workout, log soreness on the 1–5 scale, or update your persistent Coach Notebook.'
+            },
+            {
                 targetId: 'nav-btn-analytics',
                 tab: 'analytics',
-                title: '6. Analytics Tab',
+                title: '8. Progress Tab',
                 desc: 'Track your long-term progress! View your weight & BMI trend lines, 5K estimated race pace improvements, and weekly volume graphs.'
-            },
-            {
-                targetId: 'nav-btn-checklist',
-                tab: 'checklist',
-                title: '7. Active Flow Tab',
-                desc: 'Your full 7-activity Flow! Check off completed activities at your own pace, swap days around, or ask Coach to adapt your Flow.'
-            },
-            {
-                targetId: 'nav-btn-strength',
-                tab: 'strength',
-                title: '8. Strength Tab',
-                desc: 'Customized bodyweight & equipment-based strength circuits designed to build core stability and prevent injuries.'
-            },
-            {
-                targetId: 'nav-btn-journey',
-                tab: 'journey',
-                title: '9. Journey Roadmap Tab',
-                desc: 'Your macrocycle timeline! View your current training phase, milestone target dates, and long-term training strategies/ goals.'
             }
         ];
 

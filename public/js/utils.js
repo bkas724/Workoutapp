@@ -2,8 +2,8 @@
 // APP VERSION & ENVIRONMENT STAMP (Single Source of Truth)
 // Bump YOURFLOW_APP_VERSION / YOURFLOW_BUILD_TAG on each release
 // -----------------------------------------------------------------------------
-window.YOURFLOW_APP_VERSION = 'v3.6.3';
-window.YOURFLOW_BUILD_TAG = '2026.12.29';
+window.YOURFLOW_APP_VERSION = 'v3.7.0';
+window.YOURFLOW_BUILD_TAG = '2026.12.31';
 
 function hydrateAppVersionLabels() {
     const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -179,37 +179,147 @@ function submitSpeedWorkout(stepId, subId, isBenchmark) {
     updateStageProgress();
 }
 
+window.activePlanSubTab = window.activePlanSubTab || 'checklist';
+
+function syncPlanPhaseSummaryStrip(profile) {
+    const p = profile || (typeof userProfileData !== 'undefined' ? userProfileData : null);
+    const titleEl = document.getElementById('plan-strip-title');
+    const iconEl = document.getElementById('plan-strip-icon');
+    if (!titleEl || !p) return;
+
+    const isOpenFlow = p.journeyStatus === 'open_flow' || p.primaryGoal === 'open_flow';
+    const isVictoryLap = p.journeyStatus === 'recovery_lap';
+
+    if (isOpenFlow) {
+        titleEl.innerText = 'Open Flow';
+        if (iconEl) iconEl.innerHTML = `<i class="fa-solid fa-infinity"></i>`;
+        return;
+    }
+
+    if (isVictoryLap) {
+        const curWk = Number(p.victoryLapCurrentWeek) || 1;
+        const totWk = Number(p.victoryLapTotalWeeks) || 1;
+        titleEl.innerText = totWk > 1 ? `Victory Lap • Wk ${curWk}/${totWk}` : 'Victory Lap';
+        if (iconEl) iconEl.innerHTML = `<i class="fa-solid fa-leaf text-emerald-400"></i>`;
+        return;
+    }
+
+    const phaseIdx = Number(p.currentPhaseIndex) || 1;
+    const plan = Array.isArray(p.macrocyclePlan) ? p.macrocyclePlan : [];
+    const activeStage = plan.find(s => Number(s.phase) === phaseIdx) || plan[phaseIdx - 1];
+    const stageTheme = activeStage && activeStage.theme ? activeStage.theme : (p.journeyTitle || 'Active Goal');
+    titleEl.innerText = `Phase ${phaseIdx}: ${stageTheme}`;
+    if (iconEl) iconEl.innerHTML = `<i class="fa-solid fa-route"></i>`;
+}
+window.syncPlanPhaseSummaryStrip = syncPlanPhaseSummaryStrip;
+
+function toggleFlowActionsMenu(event) {
+    if (event) event.stopPropagation();
+    const menu = document.getElementById('flow-actions-menu');
+    const btn = document.getElementById('flow-actions-menu-btn');
+    if (!menu) return;
+    const opening = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !opening);
+    if (btn) btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+}
+window.toggleFlowActionsMenu = toggleFlowActionsMenu;
+
+function closeFlowActionsMenu() {
+    const menu = document.getElementById('flow-actions-menu');
+    const btn = document.getElementById('flow-actions-menu-btn');
+    if (menu) menu.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+window.closeFlowActionsMenu = closeFlowActionsMenu;
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+        const wrapper = document.getElementById('flow-actions-menu-wrapper');
+        if (wrapper && !wrapper.contains(e.target)) {
+            closeFlowActionsMenu();
+        }
+    });
+}
+
+function switchPlanSubTab(subTab) {
+    switchTab('plan', subTab);
+}
+window.switchPlanSubTab = switchPlanSubTab;
+
 function switchTab(tabId, subTab) {
+    // Backwards-compatible routing: checklist (default), journey (Roadmap), and strength (Guides) live inside 'plan'
+    const planSubTabs = ['checklist', 'journey', 'strength'];
+    let resolvedNavTab = tabId;
+    let resolvedPlanSub = null;
+    if (tabId === 'plan') {
+        resolvedNavTab = 'plan';
+        resolvedPlanSub = planSubTabs.includes(subTab) ? subTab : 'checklist';
+    } else if (planSubTabs.includes(tabId)) {
+        resolvedNavTab = 'plan';
+        resolvedPlanSub = tabId;
+    }
+
     document.querySelectorAll('.tab-content').forEach(el => {
         el.classList.add('hidden');
         el.classList.remove('block');
     });
-    document.querySelectorAll(`.tab-${tabId}`).forEach(el => {
-        el.classList.remove('hidden');
-        el.classList.add('block');
-    });
 
-    document.querySelectorAll('nav button').forEach(el => {
-        el.classList.remove('text-indigo-400');
-        el.classList.add('text-slate-500');
-    });
-    const navBtnId = tabId === 'race-week' ? 'nav-btn-strength' : `nav-btn-${tabId}`;
-    const btn = document.getElementById(navBtnId);
-    if (btn) {
-        btn.classList.remove('text-slate-500');
-        btn.classList.add('text-indigo-400');
+    if (resolvedNavTab === 'plan') {
+        window.activePlanSubTab = resolvedPlanSub;
+        document.querySelectorAll(`.tab-${resolvedPlanSub}`).forEach(el => {
+            el.classList.remove('hidden');
+            el.classList.add('block');
+        });
+        if (typeof syncPlanPhaseSummaryStrip === 'function') {
+            syncPlanPhaseSummaryStrip(typeof userProfileData !== 'undefined' ? userProfileData : null);
+        }
+    } else {
+        document.querySelectorAll(`.tab-${resolvedNavTab}`).forEach(el => {
+            el.classList.remove('hidden');
+            el.classList.add('block');
+        });
     }
 
-    if (tabId === 'race-week' && typeof renderRaceWeekHub === 'function') {
+    document.querySelectorAll('nav button').forEach(el => {
+        if (el.id === 'nav-btn-race-week') {
+            const circle = document.getElementById('nav-race-week-circle');
+            if (circle) {
+                circle.className = 'relative w-11 h-11 md:w-12 md:h-12 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-400/70 text-amber-300 shadow-lg shadow-amber-950/60 flex items-center justify-center transition-all';
+            }
+            return;
+        }
+        el.classList.remove('text-indigo-400');
+        el.classList.add('text-slate-500');
+        const pill = el.querySelector('.nav-active-pill');
+        if (pill) pill.classList.add('opacity-0');
+    });
+
+    const navBtnId = `nav-btn-${resolvedNavTab}`;
+    const btn = document.getElementById(navBtnId);
+    if (btn) {
+        if (resolvedNavTab === 'race-week') {
+            const circle = document.getElementById('nav-race-week-circle');
+            if (circle) {
+                circle.className = 'relative w-11 h-11 md:w-12 md:h-12 rounded-full bg-amber-400 border-2 border-amber-200 text-slate-950 shadow-lg shadow-amber-500/35 scale-105 flex items-center justify-center transition-all';
+            }
+        } else {
+            btn.classList.remove('text-slate-500');
+            btn.classList.add('text-indigo-400');
+            const pill = btn.querySelector('.nav-active-pill');
+            if (pill) pill.classList.remove('opacity-0');
+        }
+    }
+
+    if (resolvedNavTab === 'race-week' && typeof renderRaceWeekHub === 'function') {
         renderRaceWeekHub();
-    } else if (tabId === 'coach') {
+    } else if (resolvedNavTab === 'coach') {
         if (typeof renderCoachNotebook === 'function' && typeof userProfileData !== 'undefined') {
             renderCoachNotebook(userProfileData);
         }
         if (subTab && typeof switchCoachSubTab === 'function') {
             switchCoachSubTab(subTab);
         }
-    } else if (tabId === 'home') {
+    } else if (resolvedNavTab === 'home') {
         if (typeof syncRaceWeekNavAndBanners === 'function') syncRaceWeekNavAndBanners();
         if (typeof renderHomeInjuryCheckInBanner === 'function' && typeof userProfileData !== 'undefined') {
             renderHomeInjuryCheckInBanner(userProfileData);
@@ -221,9 +331,9 @@ function switchTab(tabId, subTab) {
     const motivationBlock = document.getElementById('motivation-block-container');
 
     if (header) {
-        if (tabId === 'home') {
+        if (resolvedNavTab === 'home') {
             header.classList.remove('py-2', 'px-4');
-            header.classList.add('p-4', 'md:p-5', 'mb-4');
+            header.classList.add('px-4', 'py-3', 'md:px-5', 'md:py-3.5', 'mb-3');
             if (headerText) headerText.classList.remove('hidden');
             if (motivationBlock && motivationBlock.dataset.dismissed !== 'true' && motivationBlock.style.display !== 'none') {
                 motivationBlock.classList.remove('hidden');
@@ -232,7 +342,7 @@ function switchTab(tabId, subTab) {
                 checkWeightReminderBanner(userProfileData);
             }
         } else {
-            header.classList.remove('p-4', 'md:p-5', 'mb-4');
+            header.classList.remove('px-4', 'py-3', 'md:px-5', 'md:py-3.5', 'mb-3');
             header.classList.add('py-2', 'px-4', 'mb-2');
             if (headerText) headerText.classList.add('hidden');
             if (motivationBlock) motivationBlock.classList.add('hidden');

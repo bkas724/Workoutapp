@@ -1,7 +1,7 @@
 # YourFlow: Dynamic & Adaptive Training Engine
 ## User Guide & Core Feature Reference
 
-Welcome to **YourFlow** (v3.5), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
+Welcome to **YourFlow** (v3.7), an elite, cloud-synchronized, autonomous coaching application built specifically for athletes and busy individuals who want to build sustainable, healthy habits and achieve ambitious fitness targets—without the friction, overanalysis, or calendar guilt of traditional training apps.
 
 ---
 
@@ -79,7 +79,7 @@ The moment you tap **Build My Plan** (or **Launch Open Flow**), YourFlow opens a
 
 ## 3. App Views & Page Breakdown
 
-The application navigation is organized into clean visual views (tabs):
+The application navigation uses a minimalist **4-icon bar** (**Home** `fa-house`, **Plan** `fa-list-check`, **Coach** `fa-hexagon-nodes-bolt`, **Progress** `fa-chart-line`) with subtle active indicator pills—dynamically expanding to **5 icons** with a centered glowing amber **Race Week Hub** circle (`fa-flag-checkered`) during the final `0–10` days before Race Day. **Plan** opens directly on your **Active Flow** with a tappable **Phase / Roadmap** header card above it (opening your macrocycle, Why, Secondary Goal, and Weekly Anchors) and a compact **`Guides`** button for Strength routines:
 
 ### 3.1 Dashboard View (`tab-home`)
 **Goal**: Serve as your primary daily cockpit—giving you immediate clarity on today's single focus without overanalysis.
@@ -127,7 +127,7 @@ The application navigation is organized into clean visual views (tabs):
 
 * **Hardware Filter Toggles**: Quickly toggle your active equipment availability (Dumbbells, Pull-up Bar, Treadmill, Bike).
 * **Dynamic Strength Guides**: Exercise cards filtered to display only routines executable with your available gear.
-* **Race Week Hub (`tab-race-week`, active `0–10` days before Race Day)**: Automatically replaces the Strength nav slot during Race Week Taper (with a quick link back to Strength Guides anytime). Includes:
+* **Race Week Hub (`tab-race-week`, active `0–10` days before Race Day)**: Automatically expands the 4-icon navigation bar to **5 icons** (`+ fa-flag-checkered`) during Race Week Taper, with a quick link to Strength Guides inside Plan anytime. Includes:
   * **Live Weather & Gear Checklist**: Enter your race Zip Code/City and Start Time to fetch hourly race-morning weather and generate weather-matched clothing, hydration, and shoe traction checklists. Includes automatic **Weather Shift Alerts** if the forecast changes sharply within 72 hours.
   * **3 Zero-Duplication Playbook Tabs**:
     1. **Game Plan**: A responsive 4-column countdown table (`Days Out` | `Activity` | `Fuel & Fluids` | `Recovery & Prep`) with inline `[Time]` pills, auto-hiding past days (with an optional toggle), a compact 3-chip Fueling Guardrails strip, and the **Race-Morning Hour-by-Hour** timeline directly beneath.
