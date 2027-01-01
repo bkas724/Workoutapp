@@ -796,6 +796,53 @@ window.validateTargetWeight = function () {
                 // enforceMinimumWeight handles the correction and bubble on blur.
             }
 
+window.toggleInlineTargetWeightEditor = function (forceOpen) {
+                const editor = document.getElementById('inline-target-weight-editor');
+                const input = document.getElementById('analytics-target-weight-input');
+                if (!editor) return;
+                const willOpen = typeof forceOpen === 'boolean' ? forceOpen : editor.classList.contains('hidden');
+                editor.classList.toggle('hidden', !willOpen);
+                if (willOpen && input) {
+                    input.value = (typeof userProfileData !== 'undefined' && userProfileData && userProfileData.targetWeight) || '';
+                    input.focus();
+                }
+            };
+
+window.saveTargetWeightFromAnalytics = async function () {
+                const input = document.getElementById('analytics-target-weight-input');
+                if (!input) return;
+                let val = parseFloat(input.value);
+                if (isNaN(val) || val < 50 || val > 400) {
+                    alert('Please enter a valid target weight between 50 and 400 lbs.');
+                    return;
+                }
+                const h = (typeof userProfileData !== 'undefined' && userProfileData && userProfileData.heightInches) ? Number(userProfileData.heightInches) : 0;
+                if (h > 0) {
+                    const minHealthy = Math.ceil((18.5 * h * h) / 703);
+                    if (val < minHealthy) {
+                        val = minHealthy;
+                        input.value = val;
+                        alert(`Adjusted to minimum healthy weight (${minHealthy} lbs) based on your height.`);
+                    }
+                }
+                if (typeof userProfileData !== 'undefined' && userProfileData) {
+                    userProfileData.targetWeight = val;
+                }
+                if (typeof db !== 'undefined' && db && typeof userId !== 'undefined' && userId) {
+                    try {
+                        await db.collection('users').doc(userId).update({ targetWeight: val });
+                    } catch (err) {
+                        console.error('Failed to update target weight:', err);
+                        alert('Could not save target weight: ' + (err.message || 'Unknown error'));
+                        return;
+                    }
+                }
+                if (typeof window.updateDashboardBMI === 'function' && userProfileData) {
+                    window.updateDashboardBMI(userProfileData, false);
+                }
+                window.toggleInlineTargetWeightEditor(false);
+            };
+
 window.openWeightHistoryModal = function () {
                 document.getElementById('weight-history-modal').classList.remove('hidden');
                 document.getElementById('weight-history-modal').classList.add('flex');
@@ -895,7 +942,8 @@ window.addWeightHistoryEntry = function () {
                     weight: latest
                 }).then(() => {
                     renderWeightHistoryList();
-                    document.getElementById('modal-weight').value = latest;
+                    const mwEl = document.getElementById('modal-weight');
+                    if (mwEl) mwEl.value = latest;
                     if (window.updateDashboardBMI) window.updateDashboardBMI(userProfileData, false);
                 }).catch(err => {
                     console.error("Error saving weight history:", err);
@@ -919,7 +967,8 @@ window.removeWeightHistoryEntry = function (index) {
                     weight: latest
                 }).then(() => {
                     renderWeightHistoryList();
-                    document.getElementById('modal-weight').value = latest || "";
+                    const mwEl = document.getElementById('modal-weight');
+                    if (mwEl) mwEl.value = latest || "";
                     if (window.updateDashboardBMI) window.updateDashboardBMI(userProfileData, false);
                 }).catch(err => {
                     console.error("Error deleting weight history:", err);

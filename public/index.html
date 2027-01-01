@@ -20,7 +20,7 @@
     <meta name="theme-color" content="#020617">
 
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="js/utils.js?v=20261231e"></script>
+    <script src="js/utils.js?v=20261231h"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght::300;400;500;600;700;800&display=swap"
@@ -275,7 +275,7 @@
                                     <i class="fa-solid fa-right-from-bracket text-rose-400 w-4 text-center"></i> Sign Out
                                 </button>
                                 <div class="mt-1 pt-2 pb-1.5 px-4 border-t border-slate-800/80 flex items-center justify-between gap-2 select-all">
-                                    <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.7.0 • 2026.12.31</span>
+                                    <span id="header-app-version" class="app-version-label text-[10px] font-mono text-slate-500">v3.7.1 • 2026.12.31</span>
                                     <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                                 </div>
                             </div>
@@ -482,6 +482,11 @@
                                     class="text-slate-400 hover:text-emerald-400 transition-all text-xs p-1.5 rounded-lg bg-slate-950/60 border border-slate-800/60 hover:border-emerald-500/30 cursor-pointer">
                                     <i class="fa-solid fa-rotate"></i>
                                 </button>
+                                <button type="button" id="btn-open-fueling-prefs" onclick="openFuelingPrefsModal()"
+                                    title="Fueling & Meal Preferences" aria-label="Fueling & Meal Preferences"
+                                    class="text-slate-400 hover:text-emerald-400 transition-all text-xs p-1.5 rounded-lg bg-slate-950/60 border border-slate-800/60 hover:border-emerald-500/30 cursor-pointer">
+                                    <i class="fa-solid fa-gear"></i>
+                                </button>
                             </div>
                         </div>
                         <div class="w-full text-xs text-slate-300 min-h-[50px]">
@@ -502,148 +507,201 @@
         </section>
 
         <section id="flow-timeline-card"
-            class="tab-content tab-journey hidden mb-6 bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-6 shadow-xl relative overflow-hidden transition-all duration-500">
-            <div class="mb-3 pb-2.5 border-b border-slate-800/70 flex items-center justify-between">
+            class="tab-content tab-journey hidden mb-6 bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 shadow-xl relative overflow-hidden transition-all duration-500">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none"></div>
+
+            <!-- Single Slim Top Row: Back to Active Flow (Left) | Countdown Pill (Right) -->
+            <div class="mb-3.5 pb-2.5 border-b border-slate-800/70 flex items-center justify-between gap-2 relative z-10">
                 <button type="button" onclick="switchPlanSubTab('checklist')"
                     class="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-300 hover:text-white transition-colors cursor-pointer">
-                    <i class="fa-solid fa-arrow-left text-[11px]"></i> Back to Active Flow
+                    <i class="fa-solid fa-arrow-left text-[11px]"></i> Active Flow
                 </button>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Goal &amp; Roadmap</span>
-            </div>
-            <div class="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none">
-            </div>
-
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-                <div class="flex items-center gap-4">
-                    <div class="p-3 bg-indigo-500/10 text-indigo-400 rounded-2xl border border-indigo-500/20 shadow-sm">
-                        <i class="fa-solid fa-route text-xl"></i>
-                    </div>
-                    <div>
-                        <h2 id="journey-section-title" class="font-extrabold text-xl text-slate-100 font-bold tracking-tight">My Goal</h2>
-                        <p id="journey-section-subtitle" class="text-xs text-slate-400">Stage progression and training focus</p>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-2 flex-wrap self-end sm:self-center">
-                    <button id="journey-simple-toggle" onclick="toggleJourneySimpleView()"
-                        class="text-[10px] md:text-xs font-bold text-slate-400 bg-slate-800/80 hover:bg-slate-700/80 px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 border border-slate-700 select-none cursor-pointer"
-                        title="Toggle Simple / Detailed Stage View">
-                        <i class="fa-regular fa-square text-slate-500 text-xs"></i> Simple
-                    </button>
-                    <span id="days-remaining-display"
-                        class="font-extrabold text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full border border-indigo-500/20 text-[10px] md:text-xs tracking-wider uppercase">Calculating
-                        days...</span>
-                </div>
+                <span id="days-remaining-display"
+                    class="font-extrabold text-indigo-300 bg-indigo-500/10 px-2.5 py-0.5 rounded-full border border-indigo-500/25 text-[10px] tracking-wider uppercase shrink-0">Calculating...</span>
             </div>
 
-            <!-- Proportional Phase Progression Pills Track (Spans Full Width) -->
-            <div id="journey-pills-track-wrap" class="mb-5 p-2 md:p-3 bg-slate-950/80 border border-slate-800/80 rounded-2xl shadow-inner w-full">
+            <!-- Proportional Phase Progression Pills Track -->
+            <div id="journey-pills-track-wrap" class="mb-3 p-1.5 bg-slate-950/75 border border-slate-800/80 rounded-xl shadow-inner w-full relative z-10">
                 <div class="flex items-center gap-1.5 w-full text-xs" id="journey-pills-track">
                     <!-- Dynamic proportional flex pills injected via JS -->
                 </div>
             </div>
 
-            <!-- Stage Spotlight Card (Clean Stage Name Header & Broad Goal Focus) -->
-            <div id="journey-active-stage-card" class="mb-5">
+            <!-- Compact Phase Spotlight (or Open Flow / Victory Lap Home Base) -->
+            <div id="journey-active-stage-card" class="mb-4 relative z-10">
                 <!-- Dynamic stage spotlight injected via JS -->
             </div>
 
-            <!-- Inline-Editable Athlete Why & Goal Title Card (Quick on-the-fly updates) -->
-            <div id="journey-why-card" class="mb-5 p-4 bg-slate-950/70 border border-slate-800/90 rounded-2xl space-y-3">
+            <!-- Scheduled Activities (Moved UP: most frequently toggled week-to-week) -->
+            <div id="recurring-anchors-card" class="mb-3 p-3.5 bg-slate-950/65 border border-slate-800/85 rounded-2xl space-y-2.5 relative z-10">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10px] font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
-                        <i class="fa-solid fa-heart-pulse"></i> Athlete Why &amp; Active Goal
+                    <span class="text-[10px] font-black uppercase tracking-widest text-teal-400 flex items-center gap-1.5">
+                        <i class="fa-solid fa-calendar-week"></i> Scheduled Activities
                     </span>
-                    <span id="journey-why-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
-                </div>
-                <div>
-                    <label for="journey-why-desc-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Athlete Why</label>
-                    <textarea id="journey-why-desc-input" rows="2" placeholder="Your enduring motivation across every goal — edit anytime on the fly..."
-                        class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-slate-200 leading-relaxed focus:outline-none transition-colors resize-none"></textarea>
-                </div>
-                <div id="journey-goal-title-wrap">
-                    <label for="journey-why-title-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Title</label>
-                    <input id="journey-why-title-input" type="text" placeholder="e.g., Lucky Charm 5K"
-                        class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none transition-colors">
-                </div>
-            </div>
-
-            <!-- Athlete-Level Ongoing Secondary Goal (Intermediate & Advanced Only) -->
-            <div id="journey-secondary-goal-card" class="hidden mb-5 p-4 bg-slate-950/70 border border-violet-500/25 rounded-2xl space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <span class="text-[10px] font-black uppercase tracking-widest text-violet-400 flex items-center gap-1.5">
-                            <i class="fa-solid fa-arrow-up-right-dots"></i> Ongoing Secondary Goal
-                        </span>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Persists from goal to goal — Coach balances this across each Flow &amp; auto-tapers before Race Day.</p>
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <span id="plan-sec-goal-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
-                        <label class="relative inline-flex items-center cursor-pointer" title="Enable / Pause Ongoing Secondary Goal">
-                            <input type="checkbox" id="plan-sec-goal-toggle" class="sr-only peer" onchange="togglePlanSecondaryGoalUI(this.checked); saveSecondaryGoalFromPlan();">
-                            <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
-                        </label>
-                    </div>
-                </div>
-                <div id="plan-sec-goal-fields" class="hidden space-y-2.5 pt-2 border-t border-slate-800/80">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                            <label for="plan-sec-goal-preset" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Focus Preset</label>
-                            <select id="plan-sec-goal-preset" onchange="handleSecondaryGoalPresetChange('plan'); saveSecondaryGoalFromPlan();"
-                                class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-violet-500 cursor-pointer">
-                                <option value="vertical_jump">Vertical Jump / Explosive Power</option>
-                                <option value="upper_strength">Upper-Body Strength</option>
-                                <option value="mobility_durability">Mobility &amp; Injury Resilience</option>
-                                <option value="body_recomp">Lean Body Composition</option>
-                                <option value="custom">Custom Focus</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="plan-sec-goal-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Label</label>
-                            <input id="plan-sec-goal-label" type="text" placeholder="e.g., Increase Vertical Jump for Volleyball" onblur="saveSecondaryGoalFromPlan()"
-                                class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none">
-                        </div>
-                    </div>
-                    <div>
-                        <label for="plan-sec-goal-notes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Coach Guidance Notes (Optional)</label>
-                        <input id="plan-sec-goal-notes" type="text" placeholder="e.g., Explosive takeoff &amp; landing mechanics, protect knees" onblur="saveSecondaryGoalFromPlan()"
-                            class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Scheduled Activities (Recurring Weekly Anchors) -->
-            <div id="recurring-anchors-card" class="mb-5 p-4 bg-slate-950/70 border border-slate-800/90 rounded-2xl space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <span class="text-[10px] font-black uppercase tracking-widest text-teal-400 flex items-center gap-1.5">
-                            <i class="fa-solid fa-calendar-week"></i> Scheduled Activities
-                        </span>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Standing weekly commitments (e.g., Run Club, Volleyball). Toggle off in off-season or uncheck before generating any Flow.</p>
-                    </div>
                     <button type="button" id="btn-add-recurring-anchor" onclick="openAnchorEditorModal()"
-                        class="shrink-0 px-3 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-300 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer transition-all">
-                        <i class="fa-solid fa-plus text-[10px]"></i> Add
+                        class="shrink-0 px-2.5 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-300 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer transition-all">
+                        <i class="fa-solid fa-plus text-[9px]"></i> Add
                     </button>
                 </div>
                 <div id="recurring-anchors-list" class="space-y-2">
-                    <p class="text-xs text-slate-500 italic">No standing weekly activities yet. Add major recurring sports or run clubs so Coach builds safely around them.</p>
+                    <p class="text-xs text-slate-500 italic">No standing weekly activities yet (e.g., Run Club, Volleyball).</p>
                 </div>
             </div>
 
-            <!-- Journey Quick Actions: Start New Goal, Race Week Hub & Past Goals Trophy Case -->
-            <div class="flex flex-wrap items-center gap-2.5 mb-4">
+            <!-- 3 Clean 1-Line Collapsible Config Cards (Zero Scroll Fatigue) -->
+            <div class="space-y-2.5 mb-4 relative z-10">
+                <!-- 1. Goal & Athlete Why -->
+                <details id="journey-why-card" class="bg-slate-950/65 border border-slate-800/85 rounded-2xl px-3.5 py-3 group">
+                    <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-heart-pulse"></i> Goal &amp; Athlete Why
+                            </span>
+                            <p id="journey-why-summary-text" class="text-[11px] text-slate-400 mt-0.5 truncate">Tap to edit your Why, Goal Title, or Target Date</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span id="journey-why-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-500 group-open:rotate-180 transition-transform"></i>
+                        </div>
+                    </summary>
+                    <div class="mt-3 pt-3 border-t border-slate-800/80 space-y-3">
+                        <div>
+                            <label for="journey-why-desc-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Athlete Why</label>
+                            <textarea id="journey-why-desc-input" rows="2" placeholder="Your enduring motivation across every goal — edit anytime on the fly..."
+                                class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-slate-200 leading-relaxed focus:outline-none transition-colors resize-none"></textarea>
+                        </div>
+                        <div id="journey-goal-title-wrap">
+                            <label for="journey-why-title-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Title</label>
+                            <input id="journey-why-title-input" type="text" placeholder="e.g., Lucky Charm 5K"
+                                class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none transition-colors">
+                        </div>
+                        <div id="journey-target-date-wrap" class="hidden">
+                            <div class="flex items-center justify-between mb-1">
+                                <label for="journey-target-date-input" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Target Date</label>
+                                <button type="button" id="journey-target-date-clear-btn" onclick="saveGoalTargetDateFromPlan(true)"
+                                    class="hidden text-[10px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer">Clear Date</button>
+                            </div>
+                            <input id="journey-target-date-input" type="date" onchange="saveGoalTargetDateFromPlan(false)"
+                                class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none transition-colors cursor-pointer">
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 2. Ongoing Secondary Goal (Intermediate & Advanced Only) -->
+                <details id="journey-secondary-goal-card" class="hidden bg-slate-950/65 border border-violet-500/25 rounded-2xl px-3.5 py-3 group">
+                    <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-black uppercase tracking-widest text-violet-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-arrow-up-right-dots"></i> Secondary Goal
+                            </span>
+                            <p id="plan-sec-goal-summary-text" class="text-[11px] text-slate-400 mt-0.5 truncate">Paused — tap to configure</p>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span id="plan-sec-goal-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
+                            <label onclick="event.stopPropagation()" class="relative inline-flex items-center cursor-pointer" title="Enable / Pause Ongoing Secondary Goal">
+                                <input type="checkbox" id="plan-sec-goal-toggle" class="sr-only peer" onchange="togglePlanSecondaryGoalUI(this.checked); saveSecondaryGoalFromPlan();">
+                                <div class="w-8 h-4.5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-violet-500"></div>
+                            </label>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-500 group-open:rotate-180 transition-transform"></i>
+                        </div>
+                    </summary>
+                    <p id="plan-sec-goal-paused-hint" class="mt-2.5 pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-500 italic">Secondary Goal is paused. Flip the switch above to turn it on and edit your focus.</p>
+                    <div id="plan-sec-goal-fields" class="hidden space-y-2.5 mt-3 pt-3 border-t border-slate-800/80">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label for="plan-sec-goal-preset" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Focus Preset</label>
+                                <select id="plan-sec-goal-preset" onchange="handleSecondaryGoalPresetChange('plan'); saveSecondaryGoalFromPlan();"
+                                    class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-violet-500 cursor-pointer">
+                                    <option value="vertical_jump">Vertical Jump / Explosive Power</option>
+                                    <option value="upper_strength">Upper-Body Strength</option>
+                                    <option value="mobility_durability">Mobility &amp; Injury Resilience</option>
+                                    <option value="body_recomp">Lean Body Composition</option>
+                                    <option value="custom">Custom Focus</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="plan-sec-goal-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Goal Label</label>
+                                <input id="plan-sec-goal-label" type="text" placeholder="e.g., Increase Vertical Jump for Volleyball" onblur="saveSecondaryGoalFromPlan()"
+                                    class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="plan-sec-goal-notes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Coach Guidance Notes (Optional)</label>
+                            <input id="plan-sec-goal-notes" type="text" placeholder="e.g., Explosive takeoff &amp; landing mechanics, protect knees" onblur="saveSecondaryGoalFromPlan()"
+                                class="w-full bg-slate-900 border border-slate-800 focus:border-violet-500 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none">
+                        </div>
+                    </div>
+                </details>
+
+                <!-- 3. Training Setup (Days/Wk, Mins/Workout, Strength Focus, Equipment) -->
+                <details id="plan-training-setup-card" class="bg-slate-950/65 border border-slate-800/85 rounded-2xl px-3.5 py-3 group">
+                    <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-black uppercase tracking-widest text-sky-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sliders"></i> Training Setup
+                            </span>
+                            <p id="plan-setup-summary-text" class="text-[11px] text-slate-400 mt-0.5 truncate">4 days/wk · 45 mins · Running Specific</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span id="plan-setup-save-status" class="text-[10px] font-bold text-emerald-400 hidden">Saved ✓</span>
+                            <i class="fa-solid fa-chevron-down text-xs text-slate-500 group-open:rotate-180 transition-transform"></i>
+                        </div>
+                    </summary>
+                    <div class="mt-3 pt-3 border-t border-slate-800/80 space-y-3 text-xs">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label for="plan-setup-days" class="text-slate-500 block text-[10px] font-bold uppercase tracking-wider mb-1">Days / Week</label>
+                                <input type="number" id="plan-setup-days" min="1" max="7" placeholder="4"
+                                    class="w-full bg-slate-900 border border-slate-800 focus:border-sky-500 p-2 rounded-xl text-white font-bold text-xs focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="plan-setup-length" class="text-slate-500 block text-[10px] font-bold uppercase tracking-wider mb-1">Mins / Workout</label>
+                                <input type="number" id="plan-setup-length" min="15" max="180" placeholder="45"
+                                    class="w-full bg-slate-900 border border-slate-800 focus:border-sky-500 p-2 rounded-xl text-white font-bold text-xs focus:outline-none">
+                            </div>
+                            <div class="col-span-2 sm:col-span-1">
+                                <label for="plan-setup-strength" class="text-slate-500 block text-[10px] font-bold uppercase tracking-wider mb-1">Strength Focus</label>
+                                <select id="plan-setup-strength"
+                                    class="w-full bg-slate-900 border border-slate-800 focus:border-sky-500 p-2 rounded-xl text-white font-bold text-xs focus:outline-none cursor-pointer">
+                                    <option value="runner_specific">Running Specific</option>
+                                    <option value="full_body">Full Body</option>
+                                    <option value="none">No Strength Training</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <span class="text-slate-500 text-[10px] font-bold uppercase tracking-wider">Available Equipment</span>
+                                <button type="button" id="plan-setup-select-equipment-btn"
+                                    class="text-[11px] font-bold text-indigo-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-dumbbell text-[10px]"></i> Edit Equipment
+                                </button>
+                            </div>
+                            <div id="plan-setup-equipment-bubbles" class="flex flex-wrap gap-1.5 empty:hidden"></div>
+                        </div>
+                        <div class="flex justify-end pt-1">
+                            <button type="button" onclick="savePlanTrainingSetup()"
+                                class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs transition-all cursor-pointer inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-check text-[10px]"></i> Save Setup
+                            </button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <!-- Compact Bottom Utility Row -->
+            <div class="flex flex-wrap items-center gap-2 mb-3 relative z-10">
                 <button id="journey-start-new-goal-btn" onclick="restartJourney()"
-                    class="px-4 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-200 hover:text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
-                    <i class="fa-solid fa-bullseye text-indigo-400"></i> Start a New Goal
+                    class="px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-200 hover:text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition-all">
+                    <i class="fa-solid fa-bullseye text-indigo-400"></i> Start New Goal
                 </button>
                 <button id="journey-open-rw-btn" onclick="switchTab('race-week')"
-                    class="hidden px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
-                    <i class="fa-solid fa-flag-checkered"></i> Open Race Week Hub
+                    class="hidden px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition-all">
+                    <i class="fa-solid fa-flag-checkered"></i> Race Week Hub
                 </button>
                 <button id="journey-trophy-case-btn" onclick="openPastJourneysModal()"
-                    class="hidden px-4 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-300 font-extrabold text-xs flex items-center gap-2 cursor-pointer transition-all">
-                    <i class="fa-solid fa-trophy text-amber-400"></i> Past Goals Trophy Case
+                    class="hidden px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-slate-200 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer transition-all">
+                    <i class="fa-solid fa-trophy text-amber-400"></i> Past Goals
                 </button>
             </div>
 
@@ -765,10 +823,16 @@
                         <p class="text-sm text-slate-400 mt-1">Weight Trend Engine & Target Trajectory</p>
                     </div>
                 </div>
-                <button onclick="openLogWeightModal()"
-                    class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer shrink-0">
-                    <i class="fa-solid fa-plus text-xs"></i> Log Weight
-                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="openWeightHistoryModal()"
+                        class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-3 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-clock-rotate-left text-sky-400 text-xs"></i> History
+                    </button>
+                    <button onclick="openLogWeightModal()"
+                        class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-plus text-xs"></i> Log Weight
+                    </button>
+                </div>
             </div>
 
             <!-- Ticker Row -->
@@ -798,10 +862,23 @@
                 <div class="flex justify-between items-center mb-4">
                     <div>
                         <span id="weight-progression-title" class="text-sm font-bold text-slate-300">Weight Progression</span>
-                        <div class="flex items-center gap-2 mt-1">
+                        <div class="flex items-center gap-2 mt-1 flex-wrap">
                             <span id="bmi-label-current" class="text-xs font-bold text-orange-500">-</span>
                             <span class="text-slate-600 text-[10px]"><i class="fa-solid fa-arrow-right"></i></span>
                             <span id="bmi-label-target" class="text-xs font-bold text-sky-500">-</span>
+                            <button type="button" id="btn-edit-target-weight" onclick="toggleInlineTargetWeightEditor()"
+                                class="text-[10px] font-bold text-sky-400 hover:text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 px-2 py-0.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1"
+                                title="Edit Target Weight">
+                                <i class="fa-solid fa-pen text-[8px]"></i> Target
+                            </button>
+                        </div>
+                        <div id="inline-target-weight-editor" class="hidden mt-2 flex items-center gap-2 flex-wrap">
+                            <input type="number" id="analytics-target-weight-input" step="0.1" min="50" max="400" placeholder="Target lbs"
+                                class="w-28 bg-slate-950 border border-sky-500/40 focus:border-sky-400 rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none">
+                            <button type="button" onclick="saveTargetWeightFromAnalytics()"
+                                class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[11px] cursor-pointer">Save</button>
+                            <button type="button" onclick="toggleInlineTargetWeightEditor(false)"
+                                class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 font-bold text-[11px] cursor-pointer">Cancel</button>
                         </div>
                     </div>
                     <button onclick="openFullJourneyModal()"
@@ -1079,10 +1156,10 @@
                 <i class="fa-solid fa-chevron-right text-xs text-slate-500 group-hover:text-indigo-300 group-hover:translate-x-0.5 transition-all shrink-0"></i>
             </button>
 
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-6 shadow-xl">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl">
                 <!-- Single-Row Toolbar: Guides (Left) | Swap + ⋯ More Menu (Right) -->
                 <div
-                    class="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-800">
+                    class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800">
                     <button type="button" id="btn-open-strength-guides" onclick="switchPlanSubTab('strength')"
                         class="px-3 py-1.5 text-xs font-bold rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 transition-all inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                         <i class="fa-solid fa-dumbbell text-[11px]"></i> Guides
@@ -1113,13 +1190,13 @@
                     </div>
                 </div>
 
-            <!-- Flat Checklist Container -->
-            <div class="space-y-4" id="jit-checklist-container">
-                <div class="text-center py-8 text-slate-500 text-xs">
-                    <i class="fa-solid fa-circle-notch animate-spin text-lg mb-2 block text-indigo-500"></i>
-                    Syncing active Flow activities...
+                <!-- Flush Striped Flow Table Container -->
+                <div class="rounded-b-2xl overflow-hidden" id="jit-checklist-container">
+                    <div class="text-center py-8 text-slate-500 text-xs">
+                        <i class="fa-solid fa-circle-notch animate-spin text-lg mb-2 block text-indigo-500"></i>
+                        Syncing active Flow activities...
+                    </div>
                 </div>
-            </div>
             </div>
         </div>
 
@@ -3035,8 +3112,7 @@
 
             <!-- Frozen Header -->
             <div class="flex items-center justify-between border-b border-slate-800/80 pb-4 mb-4 shrink-0 z-20">
-                <h3 class="text-xs md:text-sm font-bold text-indigo-400 uppercase tracking-widest">Athlete Profile &
-                    Constraints</h3>
+                <h3 class="text-xs md:text-sm font-bold text-indigo-400 uppercase tracking-widest">Account &amp; Preferences</h3>
                 <div class="flex items-center gap-2">
                     <button onclick="saveProfileModal()"
                         class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer">
@@ -3049,248 +3125,110 @@
                 </div>
             </div>
 
-            <!-- Scrollable Modal Body -->
-            <div class="overflow-y-auto custom-scrollbar flex-1 space-y-6 pr-1">
-                <div class="grid grid-cols-2 gap-4 text-xs">
-                    <div>
-                        <span class="text-slate-500 block">Birth Year:</span>
-                        <input type="number" id="modal-birthyear" disabled
-                            class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-500 font-bold text-xs focus:outline-none cursor-not-allowed">
-                    </div>
-                    <div>
-                        <div class="flex justify-between items-end mb-1">
-                            <span class="text-slate-500 block">Weight (lbs):</span>
-                            <button type="button" onclick="openWeightHistoryModal()"
-                                class="text-[10px] text-sky-400 hover:text-sky-300 transition-colors"><i
-                                    class="fa-solid fa-clock-rotate-left mr-1"></i>History</button>
+            <!-- Slim 1-Screen Account & Preferences Body -->
+            <div class="overflow-y-auto custom-scrollbar flex-1 space-y-5 pr-1">
+                <!-- Static Biometrics -->
+                <div class="space-y-2.5">
+                    <span class="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">Static Biometrics</span>
+                    <div class="grid grid-cols-3 gap-3 text-xs">
+                        <div>
+                            <span class="text-slate-500 block text-[10px]">Birth Year</span>
+                            <input type="number" id="modal-birthyear" disabled
+                                class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-500 font-bold text-xs focus:outline-none cursor-not-allowed">
                         </div>
-                        <input type="number" id="modal-weight" step="0.1" placeholder="e.g. 165" min="50" max="400"
-                            class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-                    </div>
-                    <div>
-                        <span class="text-slate-500 block">Sex:</span>
-                        <select id="modal-sex" disabled
-                            class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-500 font-bold text-xs focus:outline-none cursor-not-allowed appearance-none">
-                            <option value="male">Male</option>
-                            <option value="female">Female</option>
-                            <option value="other">Other</option>
-                        </select>
-                    </div>
-                    <div>
-                        <span class="text-slate-500 block">Height:</span>
-                        <div class="flex gap-2 mt-1">
-                            <input type="number" id="modal-height-ft" placeholder="ft" min="3" max="8"
-                                oninput="validateTargetWeight()"
-                                class="w-1/2 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-                            <input type="number" id="modal-height-in" placeholder="in" min="0" max="11"
-                                oninput="validateTargetWeight()"
-                                class="w-1/2 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
+                        <div>
+                            <span class="text-slate-500 block text-[10px]">Sex</span>
+                            <select id="modal-sex" disabled
+                                class="w-full mt-1 bg-slate-900 border border-slate-800 p-2 rounded-xl text-slate-500 font-bold text-xs focus:outline-none cursor-not-allowed appearance-none">
+                                <option value="male">Male</option>
+                                <option value="female">Female</option>
+                                <option value="other">Other</option>
+                            </select>
                         </div>
-                    </div>
-                    <div>
-                        <span class="text-slate-500 block">Mins per Workout:</span>
-                        <input type="number" id="modal-workout-length" placeholder="e.g. 45" min="15" max="180"
-                            class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-                    </div>
-                    <div>
-                        <span class="text-slate-500 block">Days Available:</span>
-                        <input type="number" id="modal-days-available" placeholder="e.g. 4" min="1" max="7"
-                            class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-                    </div>
-                    <div>
-                        <span class="text-slate-500 block">Strength Focus:</span>
-                        <select id="modal-include-strength"
-                            class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-                            <option value="runner_specific">Running Specific</option>
-                            <option value="full_body">Full Body</option>
-                            <option value="none">No Strength Training</option>
-                        </select>
-                    </div>
-                    <div class="relative">
-                        <span class="text-slate-500 block relative">Target Weight (lbs):</span>
-                        <input type="number" id="modal-target-weight" step="0.1" placeholder="e.g. 150" min="50"
-                            max="400" onblur="enforceMinimumWeight(this)" oninput="validateTargetWeight()"
-                            class="w-full mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
-
-                        <div
-                            class="min-weight-bubble hidden absolute top-full left-0 mt-2 bg-indigo-600 text-white text-[10px] font-bold px-3 py-2 rounded-xl shadow-xl whitespace-nowrap z-30 flex items-center gap-1.5">
-                            <div class="absolute -top-1 left-4 w-3 h-3 bg-indigo-600 rotate-45"></div>
-                            <i class="fa-solid fa-circle-info"></i> Minimum healthy weight is <span
-                                class="min-val"></span>
-                            lbs
-                        </div>
-                    </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-2">
-                        <span class="text-slate-500 block">Why?:</span>
-                        <textarea id="modal-why-notes" placeholder="e.g. I want to prove to myself that I can do it..."
-                            class="w-full h-16 mt-1 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-indigo-500 resize-none"></textarea>
-                    </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-2">
-                        <span class="text-slate-500 block">Available Equipment:</span>
-                        <div class="mt-2">
-                            <button type="button" id="modal-select-equipment-btn"
-                                class="w-full bg-slate-900 border border-slate-700 hover:border-indigo-500 hover:bg-slate-800 transition-colors p-2.5 rounded-xl text-white font-bold flex items-center justify-center gap-2">
-                                <i class="fa-solid fa-dumbbell"></i> Select Equipment
-                            </button>
-                            <!-- Container for selected equipment bubbles -->
-                            <div id="modal-equipment-bubbles" class="flex flex-wrap gap-2 mt-3 empty:hidden">
-                                <!-- Bubbles will be injected here via JS -->
+                        <div>
+                            <span class="text-slate-500 block text-[10px]">Height</span>
+                            <div class="flex gap-1.5 mt-1">
+                                <input type="number" id="modal-height-ft" placeholder="ft" min="3" max="8"
+                                    class="w-1/2 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
+                                <input type="number" id="modal-height-in" placeholder="in" min="0" max="11"
+                                    class="w-1/2 bg-slate-950 border border-slate-800 p-2 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-indigo-500/80">
                             </div>
                         </div>
                     </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-3">
-                        <div class="bg-indigo-950/35 border border-indigo-500/30 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                </div>
+
+                <!-- Contextual Quick Links (Single Source of Truth — Zero Duplicate Forms) -->
+                <div class="space-y-2 border-t border-slate-800/60 pt-4">
+                    <span class="text-slate-500 block text-[10px] uppercase font-bold tracking-wider">Where Things Live</span>
+
+                    <button type="button" onclick="closeProfileModal(); openFuelingPrefsModal();"
+                        class="w-full text-left bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-3 flex items-center justify-between gap-3 transition-all cursor-pointer">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs shrink-0">
+                                <i class="fa-solid fa-utensils"></i>
+                            </span>
                             <div class="min-w-0">
-                                <span class="text-indigo-300 text-xs font-black block flex items-center gap-1.5">
-                                    <i class="fa-solid fa-book-open"></i> Injuries, Limitations &amp; Coach Notes
-                                </span>
-                                <span class="text-slate-400 text-[10px] block mt-0.5">Tracked with the 1–5 Recovery Scale &amp; persistent memory in Coach ➔ My Notebook.</span>
-                            </div>
-                            <button type="button" onclick="closeProfileModal(); switchTab('coach', 'notebook');"
-                                class="shrink-0 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-[11px] transition-all cursor-pointer flex items-center gap-1.5">
-                                Open Notebook <i class="fa-solid fa-arrow-right text-[10px]"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-span-2 border-t border-slate-800/60 pt-3">
-                        <span class="text-slate-500 block mb-2 text-[10px] uppercase font-bold tracking-wider">App
-                            Features</span>
-                        <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex flex-col gap-3">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-3">
-                                    <div
-                                        class="p-2 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20">
-                                        <i class="fa-solid fa-utensils text-xs"></i>
-                                    </div>
-                                    <div>
-                                        <span class="text-slate-200 text-xs font-bold block">Prescriptive Meal
-                                            Recommendations</span>
-                                        <span class="text-slate-500 text-[10px] block">Receive structured Breakfast,
-                                            Lunch, Dinner, & Snack ideas</span>
-                                    </div>
-                                </div>
-                                <label class="relative inline-flex items-center cursor-pointer">
-                                    <input type="checkbox" id="modal-prescriptive-meals-toggle" class="sr-only peer"
-                                        onchange="window.toggleDietaryNotes(this.checked)">
-                                    <div
-                                        class="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500">
-                                    </div>
-                                </label>
-                            </div>
-                            <div id="modal-dietary-notes-container"
-                                class="hidden flex-col gap-1.5 pt-2.5 border-t border-slate-800/80">
-                                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Allergies &
-                                    Meal Preferences</label>
-                                <textarea id="modal-dietary-notes"
-                                    placeholder="e.g. Vegetarian, peanut allergy, prefer high-protein breakfasts, lactose intolerant..."
-                                    class="w-full h-16 bg-slate-900 border border-slate-800 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-emerald-500 resize-none"></textarea>
+                                <span class="text-slate-200 text-xs font-bold block">Fueling &amp; Meal Preferences</span>
+                                <span class="text-slate-500 text-[10px] block truncate">Prescriptive meals, allergies &amp; dietary notes</span>
                             </div>
                         </div>
-                    </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-500 shrink-0"></i>
+                    </button>
 
-                    <div id="modal-secondary-goal-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-violet-400 block text-[10px] uppercase font-bold tracking-wider">Ongoing Secondary Goal (Persists Across Goals)</span>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="modal-sec-goal-toggle" class="sr-only peer" onchange="toggleModalSecondaryGoalUI(this.checked)">
-                                <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
-                            </label>
+                    <button type="button" onclick="closeProfileModal(); switchTab('coach', 'notebook');"
+                        class="w-full text-left bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-indigo-500/40 rounded-2xl p-3 flex items-center justify-between gap-3 transition-all cursor-pointer">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs shrink-0">
+                                <i class="fa-solid fa-book-open"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <span class="text-slate-200 text-xs font-bold block">Injuries, Limitations &amp; Coach Notes</span>
+                                <span class="text-slate-500 text-[10px] block truncate">1–5 Recovery Scale &amp; Coach Notebook</span>
+                            </div>
                         </div>
-                        <div id="modal-sec-goal-fields" class="hidden bg-slate-950 p-3 rounded-2xl border border-slate-800 space-y-2.5">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <div>
-                                    <span class="text-slate-500 block text-[10px]">Focus Preset:</span>
-                                    <select id="modal-sec-goal-preset" onchange="handleSecondaryGoalPresetChange('modal')" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-violet-500">
-                                        <option value="vertical_jump">Vertical Jump / Explosive Power</option>
-                                        <option value="upper_strength">Upper-Body Strength</option>
-                                        <option value="mobility_durability">Mobility &amp; Injury Resilience</option>
-                                        <option value="body_recomp">Lean Body Composition</option>
-                                        <option value="custom">Custom Focus</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <span class="text-slate-500 block text-[10px]">Goal Label:</span>
-                                    <input type="text" id="modal-sec-goal-label" placeholder="e.g. Increase Vertical Jump" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-violet-500">
-                                </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-500 shrink-0"></i>
+                    </button>
+
+                    <button type="button" onclick="closeProfileModal(); switchTab('plan', 'journey');"
+                        class="w-full text-left bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-sky-500/40 rounded-2xl p-3 flex items-center justify-between gap-3 transition-all cursor-pointer">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-8 h-8 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center text-xs shrink-0">
+                                <i class="fa-solid fa-sliders"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <span class="text-slate-200 text-xs font-bold block">Training Setup, Goal &amp; Anchors</span>
+                                <span class="text-slate-500 text-[10px] block truncate">Days/wk, duration, equipment, Why &amp; target date</span>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-xs text-slate-500 shrink-0"></i>
+                    </button>
+                </div>
+
+                <!-- Notifications -->
+                <div class="border-t border-slate-800/60 pt-4">
+                    <span class="text-slate-500 block mb-2 text-[10px] uppercase font-bold tracking-wider">Notifications</span>
+                    <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
+                                <i class="fa-solid fa-bell text-xs"></i>
                             </div>
                             <div>
-                                <span class="text-slate-500 block text-[10px]">Notes (Optional):</span>
-                                <input type="text" id="modal-sec-goal-notes" placeholder="e.g. Focus on explosive takeoff &amp; landing" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-slate-200 text-xs focus:outline-none focus:border-violet-500">
+                                <span class="text-slate-200 text-xs font-bold block">Weight Logging Reminder</span>
+                                <span class="text-slate-500 text-[10px] block">Show banner when entry is &gt; 2 days old</span>
                             </div>
                         </div>
-                    </div>
-
-                    <div id="modal-health-target-date-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
-                        <span class="text-emerald-400 block mb-2 text-[10px] uppercase font-bold tracking-wider">Target Milestone Date (Optional)</span>
-                        <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                            <div class="flex-1">
-                                <span class="text-slate-500 block text-[10px]">Milestone / Event Date:</span>
-                                <input type="date" id="modal-health-target-date" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-emerald-500">
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="modal-weight-notifications-toggle" class="sr-only peer">
+                            <div
+                                class="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500">
                             </div>
-                            <button type="button" onclick="const el=document.getElementById('modal-health-target-date'); if(el) el.value='';" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold cursor-pointer self-end">Clear Date</button>
-                        </div>
-                    </div>
-
-                    <div id="modal-race-logistics-section" class="hidden col-span-2 border-t border-slate-800/60 pt-3">
-                        <span class="text-amber-400 block mb-2 text-[10px] uppercase font-bold tracking-wider">Race Day Logistics (Weather & Timeline)</span>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-950 p-3 rounded-2xl border border-slate-800">
-                            <div>
-                                <span class="text-slate-500 block text-[10px]">Race Date:</span>
-                                <input type="date" id="modal-race-date" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
-                            </div>
-                            <div>
-                                <span class="text-slate-500 block text-[10px]">Race Zip / City:</span>
-                                <input type="text" id="modal-race-zip" placeholder="e.g. 17070" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
-                            </div>
-                            <div>
-                                <span class="text-slate-500 block text-[10px]">Start Time:</span>
-                                <input type="time" id="modal-race-time" value="08:00" class="w-full mt-1 bg-slate-900 border border-slate-700 p-2 rounded-xl text-white font-semibold text-xs focus:outline-none focus:border-amber-500">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-span-2 border-t border-slate-800/60 pt-3">
-                        <span
-                            class="text-slate-500 block mb-2 text-[10px] uppercase font-bold tracking-wider">Notifications</span>
-                        <div
-                            class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex items-center justify-between">
-                            <div class="flex items-center gap-3">
-                                <div class="p-2 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20">
-                                    <i class="fa-solid fa-bell text-xs"></i>
-                                </div>
-                                <div>
-                                    <span class="text-slate-200 text-xs font-bold block">Weight Logging Reminder</span>
-                                    <span class="text-slate-500 text-[10px] block">Show banner when weight entry is > 2
-                                        days old</span>
-                                </div>
-                            </div>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" id="modal-weight-notifications-toggle" class="sr-only peer">
-                                <div
-                                    class="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500">
-                                </div>
-                            </label>
-                        </div>
+                        </label>
                     </div>
                 </div>
 
-                <div class="flex flex-col sm:flex-row gap-3 text-xs font-bold pt-4 border-t border-slate-800/60 mt-4">
-                    <button onclick="openStartNewJourneyModal()"
-                        class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-rotate-right"></i> Start New Goal
-                    </button>
-                    <button onclick="refreshAIInsights()" id="btn-refresh-insights"
-                        class="flex-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> Refresh AI Insights
-                    </button>
-                    <button onclick="refreshAITimelineDetails()" id="btn-refresh-timeline"
-                        class="flex-1 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/20 py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-timeline"></i> Refresh Timeline
-                    </button>
-                </div>
                 <div class="mt-3 pt-2.5 border-t border-slate-800/50 flex items-center justify-center gap-2 text-[10px] text-slate-500 font-mono">
                     <span>YourFlow</span>
-                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.7.0 • 2026.12.31</span>
+                    <span id="modal-app-version" class="app-version-label text-slate-400">v3.7.1 • 2026.12.31</span>
                     <span class="app-env-badge text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Live</span>
                 </div>
             </div>
@@ -4398,7 +4336,7 @@
         </div>
     </div>
 
-    <script src="js/equipment-modal.js?v=20261231"></script>
+    <script src="js/equipment-modal.js?v=20261231h"></script>
 
     <!-- INTERACTIVE APP TOUR OVERLAY -->
     <div id="app-tour-overlay" class="fixed inset-0 z-[9990] hidden pointer-events-none">
@@ -4447,17 +4385,17 @@
     </div>
     <script src="js/pace-math.js?v=20261201"></script>
     <script src="js/gatekeeper.js"></script>
-    <script src="js/schedule.js?v=20261229"></script>
+    <script src="js/schedule.js?v=20261231i"></script>
     <script src="js/coach-memory.js?v=20261229"></script>
     <script src="js/pace-volume.js?v=20261228"></script>
-    <script src="js/timeline.js?v=20261231d"></script>
-    <script src="js/workout-logging.js?v=20261228"></script>
+    <script src="js/timeline.js?v=20261231i"></script>
+    <script src="js/workout-logging.js?v=20270101e"></script>
     <script src="js/timer-utils.js?v=20261228"></script>
     <script src="js/workout-cockpit.js?v=20261228h"></script>
-    <script src="js/workouts.js?v=20261231g"></script>
+    <script src="js/workouts.js?v=20270101d"></script>
     <script src="js/strength-guides.js"></script>
-    <script src="js/profile-settings.js?v=20261229"></script>
-    <script src="js/weight-tracking.js?v=20261222"></script>
+    <script src="js/profile-settings.js?v=20261231i"></script>
+    <script src="js/weight-tracking.js?v=20261231h"></script>
     <script src="js/phase-generation.js?v=20261229"></script>
     <script src="js/gpx-handlers.js"></script>
     <script src="js/timeline-utils.js"></script>
@@ -4535,7 +4473,7 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Activity Type</label>
-                        <select id="edit-workout-type" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                        <select id="edit-workout-type" onchange="syncEditWorkoutModalFieldsForType(this.value)" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
                             <option value="run">Run (General)</option>
                             <option value="easy">Easy / Recovery Run</option>
                             <option value="long">Long Run</option>
@@ -4544,22 +4482,23 @@
                             <option value="walk">Walk</option>
                             <option value="bike">Bike / Cross-Train</option>
                             <option value="strength">Strength</option>
-                            <option value="rest">Rest</option>
+                            <option value="sport">Sport</option>
+                            <option value="rest">Rest / Recovery</option>
                         </select>
                     </div>
                 </div>
 
-                <!-- Row 2: Distance & Duration (with live Pace preview) -->
-                <div class="p-3.5 bg-slate-950/60 rounded-2xl border border-slate-800 space-y-3">
+                <!-- Row 2: Distance & Duration (with live Pace preview for distance activities only) -->
+                <div id="edit-workout-metrics-box" class="p-3.5 bg-slate-950/60 rounded-2xl border border-slate-800 space-y-3">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
+                        <div id="edit-workout-distance-wrap">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Distance (miles)</label>
                             <div class="relative">
                                 <input type="number" step="0.01" min="0" id="edit-workout-distance" oninput="updateEditModalPacePreview()" class="w-full bg-slate-900 border border-slate-750 text-emerald-400 font-mono font-bold rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500" placeholder="0.00">
                                 <span class="absolute right-3 top-2 text-[10px] text-slate-500 font-bold uppercase">mi</span>
                             </div>
                         </div>
-                        <div>
+                        <div id="edit-workout-duration-wrap">
                             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Duration (Min : Sec)</label>
                             <div class="flex items-center gap-1.5">
                                 <input type="number" min="0" id="edit-workout-dur-mins" oninput="updateEditModalPacePreview()" class="w-full bg-slate-900 border border-slate-750 text-slate-200 font-mono font-bold rounded-xl px-3 py-2 text-xs text-center focus:outline-none focus:border-indigo-500" placeholder="MM">
@@ -4570,7 +4509,7 @@
                     </div>
 
                     <!-- Calculated Pace Display -->
-                    <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                    <div id="edit-workout-pace-row" class="flex items-center justify-between pt-2 border-t border-slate-800/80">
                         <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Calculated Pace:</span>
                         <div class="flex items-center gap-1.5">
                             <span id="edit-workout-pace-display" class="font-mono font-black text-xs text-amber-400">--:-- /mi</span>
@@ -4616,15 +4555,15 @@
 
             <!-- Modal Footer (Actions) -->
             <div class="mt-4 pt-3 border-t border-slate-800 shrink-0 flex items-center justify-between gap-2">
-                <button type="button" onclick="revertWorkoutCompletion()" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700/60 text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5" title="Mark as incomplete">
+                <button type="button" onclick="revertWorkoutCompletion()" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700/60 text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap" title="Mark as incomplete">
                     <i class="fa-solid fa-rotate-left text-[10px]"></i> Uncomplete
                 </button>
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="closeEditWorkoutModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all cursor-pointer">
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="closeEditWorkoutModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all cursor-pointer whitespace-nowrap">
                         Cancel
                     </button>
-                    <button type="button" id="edit-workout-save-btn" onclick="saveWorkoutEdits()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 cursor-pointer active:scale-95">
-                        <i class="fa-solid fa-check text-[10px]"></i> Save Changes
+                    <button type="button" id="edit-workout-save-btn" onclick="saveWorkoutEdits()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap">
+                        <i class="fa-solid fa-check text-[10px]"></i> Save
                     </button>
                 </div>
             </div>
@@ -4976,6 +4915,52 @@
                 class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer">
                 + Track in My Notebook
             </button>
+        </div>
+    </div>
+    <!-- Dedicated Fueling & Meal Preferences Mini-Modal (Single Source of Truth) -->
+    <div id="fueling-prefs-modal"
+        class="fixed inset-0 z-[85] hidden flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="bg-slate-900 border border-emerald-500/35 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-utensils text-emerald-400"></i> Fueling &amp; Meal Preferences
+                </h3>
+                <button type="button" onclick="closeFuelingPrefsModal()" class="text-slate-400 hover:text-white cursor-pointer p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
+                    <div>
+                        <span class="text-slate-200 text-xs font-bold block">Prescriptive Meal Ideas</span>
+                        <span class="text-slate-500 text-[10px] block">Structured Breakfast, Lunch, Dinner &amp; Snack suggestions</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" id="fuel-modal-prescriptive-toggle" class="sr-only peer"
+                            onchange="toggleFuelingModalNotes(this.checked)">
+                        <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                </div>
+
+                <div id="fuel-modal-dietary-wrap" class="space-y-1.5">
+                    <label for="fuel-modal-dietary-notes" class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Allergies &amp; Meal Preferences</label>
+                    <textarea id="fuel-modal-dietary-notes" rows="3"
+                        placeholder="e.g., High-protein breakfasts, lactose intolerant, peanut allergy, quick lunch prep..."
+                        class="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 p-2.5 rounded-xl text-white font-semibold text-xs focus:outline-none resize-none"></textarea>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+                <button type="button" id="btn-save-fueling-prefs" onclick="saveFuelingPrefsModal(true)"
+                    class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-rotate text-[10px]"></i> Save &amp; Refresh Meals
+                </button>
+                <button type="button" onclick="saveFuelingPrefsModal(false)"
+                    class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer">
+                    Save Only
+                </button>
+            </div>
         </div>
     </div>
 </body>

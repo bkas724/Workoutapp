@@ -251,17 +251,35 @@
                 renderBubbles('intake-equipment-bubbles');
             } else if (currentEditingContext === 'modal') {
                 renderBubbles('modal-equipment-bubbles');
+            } else if (currentEditingContext === 'plan') {
+                renderBubbles('plan-setup-equipment-bubbles');
             }
         });
 
-        // Attach listeners to trigger buttons
-        document.getElementById('intake-select-equipment-btn').addEventListener('click', () => {
-            openEquipmentModal('intake');
-        });
+        // Attach listeners to trigger buttons (null-safe)
+        const intakeEquipBtn = document.getElementById('intake-select-equipment-btn');
+        if (intakeEquipBtn) {
+            intakeEquipBtn.addEventListener('click', () => {
+                openEquipmentModal('intake');
+            });
+        }
 
-        document.getElementById('modal-select-equipment-btn').addEventListener('click', () => {
-            openEquipmentModal('modal');
-        });
+        const modalEquipBtn = document.getElementById('modal-select-equipment-btn');
+        if (modalEquipBtn) {
+            modalEquipBtn.addEventListener('click', () => {
+                openEquipmentModal('modal');
+            });
+        }
+
+        const planEquipBtn = document.getElementById('plan-setup-select-equipment-btn');
+        if (planEquipBtn) {
+            planEquipBtn.addEventListener('click', () => {
+                if (typeof userProfileData !== 'undefined' && Array.isArray(userProfileData?.equipmentList)) {
+                    window.selectedEquipment = new Set(userProfileData.equipmentList);
+                }
+                openEquipmentModal('plan');
+            });
+        }
 
         // --- INTERACTIVE APP TOUR LOGIC ---
         // --- INTERACTIVE APP TOUR LOGIC ---

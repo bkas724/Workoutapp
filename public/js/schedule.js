@@ -715,6 +715,8 @@ window.isSecondaryGoalEligible = isSecondaryGoalEligible;
 function togglePlanSecondaryGoalUI(checked) {
     const fields = document.getElementById('plan-sec-goal-fields');
     if (fields) fields.classList.toggle('hidden', !checked);
+    const pausedHint = document.getElementById('plan-sec-goal-paused-hint');
+    if (pausedHint) pausedHint.classList.toggle('hidden', checked);
 }
 window.togglePlanSecondaryGoalUI = togglePlanSecondaryGoalUI;
 
@@ -756,10 +758,15 @@ function renderSecondaryGoalCard(profile) {
     if (toggle) toggle.checked = enabled;
     togglePlanSecondaryGoalUI(enabled);
     if (preset && document.activeElement !== preset) preset.value = sg.preset || 'vertical_jump';
+    const resolvedLabel = sg.label || SECONDARY_GOAL_PRESET_LABELS[sg.preset || 'vertical_jump'] || '';
     if (label && document.activeElement !== label) {
-        label.value = sg.label || SECONDARY_GOAL_PRESET_LABELS[sg.preset || 'vertical_jump'] || '';
+        label.value = resolvedLabel;
     }
     if (notes && document.activeElement !== notes) notes.value = sg.notes || '';
+    const sumEl = document.getElementById('plan-sec-goal-summary-text');
+    if (sumEl) {
+        sumEl.innerText = enabled ? `Active · ${resolvedLabel || 'Custom Focus'}` : 'Paused — toggle on or tap to configure';
+    }
 }
 window.renderSecondaryGoalCard = renderSecondaryGoalCard;
 
@@ -773,6 +780,10 @@ async function saveSecondaryGoalFromPlan() {
 
     const secondaryGoal = { enabled, preset, label, notes };
     if (userProfileData) userProfileData.secondaryGoal = secondaryGoal;
+    const sumEl = document.getElementById('plan-sec-goal-summary-text');
+    if (sumEl) {
+        sumEl.innerText = enabled ? `Active · ${label || 'Custom Focus'}` : 'Paused — toggle on or tap to configure';
+    }
 
     try {
         await db.collection('users').doc(userId).update({ secondaryGoal });

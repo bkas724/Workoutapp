@@ -44,14 +44,20 @@ function updateTimelineView(phaseIndex) {
             const subEl = document.getElementById('journey-section-subtitle');
             const pillsWrap = document.getElementById('journey-pills-track-wrap');
             const simpleToggle = document.getElementById('journey-simple-toggle');
+            const refreshPhasesBtn = document.getElementById('btn-refresh-timeline');
             const goalTitleWrap = document.getElementById('journey-goal-title-wrap');
             const startNewGoalQuickBtn = document.getElementById('journey-start-new-goal-btn');
+
+            if (typeof syncPlanTrainingSetupUI === 'function') {
+                syncPlanTrainingSetupUI(data);
+            }
 
             if (isOpenFlow) {
                 if (titleEl) titleEl.innerText = 'Open Flow';
                 if (subEl) subEl.innerText = 'Rolling weekly Flows tailored to your Why, ability & schedule';
                 if (pillsWrap) pillsWrap.classList.add('hidden');
                 if (simpleToggle) simpleToggle.classList.add('hidden');
+                if (refreshPhasesBtn) refreshPhasesBtn.classList.add('hidden');
                 if (goalTitleWrap) goalTitleWrap.classList.add('hidden');
                 if (startNewGoalQuickBtn) startNewGoalQuickBtn.classList.add('hidden');
                 renderOpenFlowHomeBaseCard(data);
@@ -65,6 +71,7 @@ function updateTimelineView(phaseIndex) {
                 if (subEl) subEl.innerText = `Week ${curWk} of ${totWk} • Easy transition before your next Goal`;
                 if (pillsWrap) pillsWrap.classList.add('hidden');
                 if (simpleToggle) simpleToggle.classList.add('hidden');
+                if (refreshPhasesBtn) refreshPhasesBtn.classList.add('hidden');
                 if (goalTitleWrap) goalTitleWrap.classList.add('hidden');
                 if (startNewGoalQuickBtn) startNewGoalQuickBtn.classList.add('hidden');
                 renderVictoryLapHomeCard(data);
@@ -75,6 +82,7 @@ function updateTimelineView(phaseIndex) {
             if (subEl) subEl.innerText = 'Stage progression and training focus';
             if (pillsWrap) pillsWrap.classList.remove('hidden');
             if (simpleToggle) simpleToggle.classList.remove('hidden');
+            if (refreshPhasesBtn) refreshPhasesBtn.classList.remove('hidden');
             if (goalTitleWrap) goalTitleWrap.classList.remove('hidden');
             if (startNewGoalQuickBtn) {
                 startNewGoalQuickBtn.classList.remove('hidden');
@@ -328,20 +336,32 @@ function renderActiveStageSpotlight(phaseIndex) {
         ? (stageObj.simpleDescription || stageObj.description || "Focusing on building your aerobic base and movement consistency.")
         : (stageObj.detailedDescription || stageObj.description || stageObj.simpleDescription || "Focusing on building your aerobic base and movement consistency.");
 
-    spotlightContainer.innerHTML = `
-        <div class="bg-gradient-to-br from-indigo-950/60 via-slate-900 to-slate-950 border border-indigo-500/20 rounded-2xl p-4 md:p-5 shadow-lg relative overflow-hidden">
-            <div class="absolute -top-10 -right-10 w-40 h-40 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none"></div>
+    const simpleActiveClass = isJourneySimpleViewActive
+        ? 'text-indigo-300 bg-indigo-500/20 border-indigo-500/40'
+        : 'text-slate-400 bg-slate-900/80 border-slate-800 hover:text-slate-200';
 
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-xl md:text-2xl font-black text-slate-100 tracking-tight">
-                        ${theme}
-                    </h3>
+    spotlightContainer.innerHTML = `
+        <div class="bg-slate-950/65 border border-indigo-500/20 rounded-2xl p-3.5 md:p-4 relative overflow-hidden space-y-2">
+            <div class="flex items-start justify-between gap-2">
+                <h3 class="text-base md:text-lg font-black text-white tracking-tight leading-snug">
+                    ${theme}
+                </h3>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="journey-simple-toggle" onclick="toggleJourneySimpleView()"
+                        class="text-[10px] font-bold px-2 py-1 rounded-lg border transition-all inline-flex items-center gap-1 select-none cursor-pointer ${simpleActiveClass}"
+                        title="Toggle Simple / Detailed View">
+                        <i class="fa-${isJourneySimpleViewActive ? 'solid fa-square-check text-indigo-400' : 'regular fa-square text-slate-500'} text-[10px]"></i> Simple
+                    </button>
+                    <button type="button" id="btn-refresh-timeline" onclick="refreshAITimelineDetails()"
+                        class="w-7 h-7 rounded-lg bg-slate-900/80 hover:bg-fuchsia-500/20 text-slate-400 hover:text-fuchsia-300 border border-slate-800 hover:border-fuchsia-500/30 flex items-center justify-center transition-all cursor-pointer"
+                        title="Refresh AI Phase Descriptions" aria-label="Refresh AI Phase Descriptions">
+                        <i class="fa-solid fa-rotate text-[11px]"></i>
+                    </button>
                 </div>
-                <p class="text-xs md:text-sm text-slate-300 leading-relaxed bg-slate-950/40 p-3.5 rounded-xl border border-slate-800/60 italic transition-all duration-300">
-                    "${desc}"
-                </p>
             </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                ${desc}
+            </p>
         </div>
     `;
 }

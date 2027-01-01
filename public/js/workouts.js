@@ -22,6 +22,32 @@ function getEffortZoneInfo(workout) {
     return zones[rpe] || zones[2];
 }
 
+function toggleFlowRowExpand(stepId) {
+    const targetDrawer = document.getElementById(`flow-drawer-${stepId}`);
+    if (!targetDrawer) return;
+    const willOpen = targetDrawer.classList.contains('hidden');
+
+    // Accordion: collapse any other open row in the active checklist
+    document.querySelectorAll('#jit-checklist-container [data-flow-drawer]').forEach(el => {
+        if (el.id !== `flow-drawer-${stepId}`) {
+            el.classList.add('hidden');
+        }
+    });
+    document.querySelectorAll('#jit-checklist-container [data-flow-chevron]').forEach(el => {
+        if (el.id !== `flow-chevron-${stepId}`) {
+            el.classList.remove('rotate-180', 'text-indigo-400');
+        }
+    });
+
+    targetDrawer.classList.toggle('hidden', !willOpen);
+    const chevron = document.getElementById(`flow-chevron-${stepId}`);
+    if (chevron) {
+        chevron.classList.toggle('rotate-180', willOpen);
+        chevron.classList.toggle('text-indigo-400', willOpen);
+    }
+}
+window.toggleFlowRowExpand = toggleFlowRowExpand;
+
 function buildActivePhaseHTML() {
     const container = document.getElementById('jit-checklist-container');
     container.innerHTML = "";
@@ -83,58 +109,45 @@ function buildActivePhaseHTML() {
     const sortedIncomplete = [...activePhaseWorkouts].sort((a, b) => (Number(a.sequenceOrder) || 1) - (Number(b.sequenceOrder) || 1));
     const currentTodaySeq = sortedIncomplete.find(w => !w.completed)?.sequenceOrder || null;
 
+    const completedDays = [];
+    const activeDays = [];
+
     sortedDays.forEach(day => {
         const dayWorkouts = groupedWorkouts[day];
-
         // Sort day workouts: non-strength (run/rest) first, strength second
         dayWorkouts.sort((a, b) => {
             if (a.type === 'strength' && b.type !== 'strength') return 1;
             if (a.type !== 'strength' && b.type === 'strength') return -1;
             return 0;
         });
+        if (dayWorkouts.every(w => Boolean(w.completed))) {
+            completedDays.push({ day, dayWorkouts });
+        } else {
+            activeDays.push({ day, dayWorkouts });
+        }
+    });
 
+    const renderDayRowHTML = (day, dayWorkouts, stripeIndex, isCompletedSection) => {
         const canAddSecondary = dayWorkouts.length < 3;
-        const isTodayDay = currentTodaySeq !== null && Number(day) === Number(currentTodaySeq);
-        const isSingleActivityDay = dayWorkouts.length === 1;
-        const primaryStep = dayWorkouts[0];
-        const showTopDoToday = isSingleActivityDay && primaryStep && !primaryStep.completed && currentTodaySeq !== null && Number(primaryStep.sequenceOrder) !== Number(currentTodaySeq);
+        const isTodayDay = !isCompletedSection && currentTodaySeq !== null && Number(day) === Number(currentTodaySeq);
 
-        let dayHTML = `<div class="mb-5 border-b border-slate-800/60 pb-4 last:border-b-0 last:pb-0">`;
-        dayHTML += `
-                <div class="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-xs font-black text-slate-300 uppercase tracking-widest bg-slate-800/60 px-2.5 py-1 rounded-lg border border-slate-700/50">Day ${day}</h3>
-                        ${isTodayDay ? `<span class="text-[9px] font-black uppercase tracking-wider text-teal-300 bg-teal-500/15 border border-teal-500/30 px-2 py-0.5 rounded-full">Up Next</span>` : ''}
-                    </div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        ${isSingleActivityDay && primaryStep ? (
-                            !primaryStep.completed ? `
-                                ${showTopDoToday ? `
-                                <button type="button" onclick="pullWorkoutToToday('${primaryStep.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 active:scale-95 border border-teal-500/30 text-teal-300 hover:text-white text-[11px] font-bold transition-all cursor-pointer select-none" title="Pull this workout to Today">
-                                    <i class="fa-solid fa-bolt text-[9px]"></i> Do Today
-                                </button>` : ''}
-                                <button type="button" onclick="openSwapModifyModal('${primaryStep.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/70 hover:bg-indigo-500/20 active:scale-95 border border-slate-700/70 hover:border-indigo-500/40 text-slate-300 hover:text-white text-[11px] font-bold transition-all cursor-pointer select-none" title="Modify or Swap Workout">
-                                    <i class="fa-solid fa-sliders text-[9px]"></i> Modify
-                                </button>
-                            ` : `
-                                <button type="button" onclick="openEditWorkoutModal('${primaryStep.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/70 hover:bg-indigo-500/20 active:scale-95 border border-slate-700/70 hover:border-indigo-500/40 text-slate-300 hover:text-indigo-200 text-[11px] font-bold transition-all cursor-pointer select-none" title="Adjust Workout Details">
-                                    <i class="fa-solid fa-pen-to-square text-[9px]"></i> Edit Log
-                                </button>
-                            `
-                        ) : ''}
-                        ${canAddSecondary ? `
-                        <button type="button" onclick="openAddActivityModal(${day})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/10 text-[11px] font-bold transition-all cursor-pointer active:scale-95 select-none" title="Add Activity to Day ${day}">
-                            <i class="fa-solid fa-plus text-[9px]"></i> Add
-                        </button>` : ''}
-                    </div>
-                </div>`;
-        dayHTML += `<div class="space-y-3">`;
+        const rowToneClass = isTodayDay
+            ? 'bg-teal-500/[0.07] border-l-2 border-l-teal-400'
+            : isCompletedSection
+                ? (stripeIndex % 2 === 0 ? 'bg-slate-950/35' : 'bg-slate-900/35')
+                : (stripeIndex % 2 === 0 ? 'bg-slate-900/45' : 'bg-slate-950/60');
 
-        dayWorkouts.forEach(step => {
+        const railNumberHTML = isTodayDay
+            ? `<span class="text-xs font-black text-teal-300 leading-none">${day}</span>`
+            : isCompletedSection
+                ? `<span class="text-[11px] font-bold text-emerald-400/70 leading-none">${day}</span>`
+                : `<span class="text-xs font-bold text-slate-500 leading-none">${day}</span>`;
+
+        let activitiesHTML = '';
+        dayWorkouts.forEach((step, idx) => {
             const iconSVG = icons[step.type] || icons.easy;
             const showDeleteButton = dayWorkouts.length > 1 && !step.completed;
-            const showInlineActions = !isSingleActivityDay;
-            const showDoTodayButton = showInlineActions && !step.completed && currentTodaySeq !== null && Number(step.sequenceOrder) !== Number(currentTodaySeq);
+            const showDoTodayButton = !step.completed && currentTodaySeq !== null && Number(step.sequenceOrder) !== Number(currentTodaySeq);
 
             const plannedBits = [];
             const actualBits = [];
@@ -179,76 +192,144 @@ function buildActivePhaseHTML() {
                 : (actualBits.length > 0 ? `<p class="text-[11px] font-mono font-bold text-emerald-400/90 mt-0.5">${actualBits.join(' <span class="text-slate-600">·</span> ')}</p>` : '');
 
             const noteText = step.userWorkoutNotes || step.userNotes || step.notes || step.workoutNotes;
+            const showAddOnThisRow = idx === dayWorkouts.length - 1 && canAddSecondary;
 
-            dayHTML += `
-                <div class="flex items-start gap-3 py-1">
-                    <button type="button" onclick="toggleStepCheckDirect('${step.id}')" class="relative p-2 bg-slate-950 rounded-xl border ${step.completed ? 'border-emerald-500/40' : 'border-slate-800/80'} shrink-0 cursor-pointer hover:border-emerald-500/50 transition-colors mt-0.5" title="Toggle Completion">
+            activitiesHTML += `
+                <div class="relative overflow-hidden px-3.5 py-2.5 cursor-pointer hover:bg-white/[0.025] transition-colors"
+                     onclick="if(!event.target.closest('button, input, [data-flow-drawer-stop]')) toggleFlowRowExpand('${step.id}')"
+                     data-flow-item="${step.id}">
+                    <!-- Subtle Background Watermark Icon (Top-Right, matching Home) -->
+                    <div class="absolute top-1.5 right-2.5 w-14 h-14 sm:w-16 sm:h-16 pointer-events-none select-none z-0 flex items-center justify-center ${step.completed ? 'opacity-[0.09]' : 'opacity-[0.14]'} [&>div]:!w-full [&>div]:!h-full [&>svg]:!w-full [&>svg]:!h-full [&>i]:!text-[44px] sm:[&>i]:!text-[52px]">
                         ${iconSVG}
-                        ${step.completed ? `<span class="absolute -top-1.5 -right-1.5 w-4 h-4 bg-emerald-500 rounded-full flex items-center justify-center text-slate-950 shadow-sm border-2 border-slate-950"><i class="fa-solid fa-check text-[8px] font-black"></i></span>` : ''}
-                    </button>
+                    </div>
 
-                    <div class="min-w-0 flex-1 space-y-1">
-                        <div class="flex items-start justify-between gap-2">
-                            <h4 class="text-sm font-extrabold text-slate-100 leading-snug ${step.completed ? 'opacity-75' : ''}" title="${step.workoutTitle}">
-                                ${step.workoutTitle}
-                            </h4>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                ${showInlineActions ? (
-                                    !step.completed ? `
-                                        ${showDoTodayButton ? `
-                                        <button type="button" onclick="pullWorkoutToToday('${step.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/30 text-teal-300 text-[10px] font-bold cursor-pointer" title="Pull to Today">
-                                            <i class="fa-solid fa-bolt text-[9px]"></i> Do Today
-                                        </button>` : ''}
-                                        <button type="button" onclick="openSwapModifyModal('${step.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/70 hover:bg-indigo-500/20 border border-slate-700/70 text-slate-300 text-[10px] font-bold cursor-pointer" title="Modify">
-                                            <i class="fa-solid fa-sliders text-[9px]"></i> Modify
-                                        </button>
-                                    ` : `
-                                        <button type="button" onclick="openEditWorkoutModal('${step.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/70 hover:bg-indigo-500/20 border border-slate-700/70 text-slate-300 text-[10px] font-bold cursor-pointer" title="Edit Log">
-                                            <i class="fa-solid fa-pen-to-square text-[9px]"></i> Edit
-                                        </button>
-                                    `
-                                ) : ''}
-                                ${showDeleteButton ? `<button type="button" onclick="removeSecondaryWorkout('${step.id}')" class="text-slate-500 hover:text-rose-400 transition-colors p-0.5 cursor-pointer" title="Remove Activity"><i class="fa-solid fa-xmark text-xs"></i></button>` : ''}
+                    <div class="relative z-10">
+                        <!-- Layer 1 (Always Visible): Compact Title + 1-Line Metrics -->
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <h4 class="text-sm font-extrabold text-slate-100 leading-snug ${step.completed ? 'opacity-80' : ''}" title="${step.workoutTitle}">
+                                    ${step.workoutTitle}
+                                </h4>
+                                ${metricsLine}
                             </div>
+                            <i id="flow-chevron-${step.id}" data-flow-chevron class="fa-solid fa-chevron-down text-[10px] text-slate-600 transition-transform duration-200 shrink-0"></i>
                         </div>
 
-                        ${metricsLine}
-
-                        ${!step.completed ? `
-                            ${step.targetInstructions ? `<p class="text-xs text-slate-400 leading-relaxed line-clamp-2 pt-0.5">${step.targetInstructions}</p>` : ''}
-                        ` : `
-                            ${noteText ? `
-                            <div class="bg-indigo-950/40 border border-indigo-500/20 px-2.5 py-1.5 rounded-lg text-[11px] text-indigo-200/90 italic flex items-center gap-1.5 mt-1">
-                                <i class="fa-regular fa-comment-dots text-indigo-400 not-italic shrink-0 text-[10px]"></i>
-                                <span class="truncate">"${noteText}"</span>
-                            </div>` : ''}
-                            ${step.repSplits && step.repSplits.length > 0 ? `
-                            <div class="w-full pt-1">
-                                <button type="button" onclick="event.stopPropagation(); toggleRepSplitsDrawer('${step.id}')" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 transition-colors cursor-pointer select-none">
-                                    <i class="fa-solid fa-stopwatch text-[9px]"></i> View ${step.repSplits.length} Rep Splits <i class="fa-solid fa-chevron-down text-[8px] transition-transform duration-200" id="rep-chevron-${step.id}"></i>
-                                </button>
-                                <div id="rep-drawer-${step.id}" class="hidden mt-1.5 p-2 bg-slate-950/90 rounded-xl border border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                    ${step.repSplits.map((split, idx) => `
-                                    <div class="text-[10px] font-mono text-slate-300 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 flex justify-between items-center">
-                                        <span class="text-slate-500 font-bold">R${idx + 1}:</span>
-                                        <span class="font-bold text-emerald-400">${split}</span>
+                        <!-- Layer 2 (Progressive Reveal on Tap): Full Details + Slot Actions -->
+                        <div id="flow-drawer-${step.id}" data-flow-drawer class="hidden mt-2.5 pt-2.5 border-t border-slate-800/60 space-y-2.5">
+                            ${!step.completed ? `
+                                ${step.targetInstructions ? `<p class="text-xs text-slate-300/90 leading-relaxed">${step.targetInstructions}</p>` : ''}
+                            ` : `
+                                ${noteText ? `
+                                <div class="bg-indigo-950/40 border border-indigo-500/20 px-2.5 py-1.5 rounded-lg text-[11px] text-indigo-200/90 italic flex items-center gap-1.5">
+                                    <i class="fa-regular fa-comment-dots text-indigo-400 not-italic shrink-0 text-[10px]"></i>
+                                    <span>"${noteText}"</span>
+                                </div>` : ''}
+                                ${step.repSplits && step.repSplits.length > 0 ? `
+                                <div class="w-full" data-flow-drawer-stop>
+                                    <button type="button" onclick="event.stopPropagation(); toggleRepSplitsDrawer('${step.id}')" class="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1 transition-colors cursor-pointer select-none">
+                                        <i class="fa-solid fa-stopwatch text-[9px]"></i> View ${step.repSplits.length} Rep Splits <i class="fa-solid fa-chevron-down text-[8px] transition-transform duration-200" id="rep-chevron-${step.id}"></i>
+                                    </button>
+                                    <div id="rep-drawer-${step.id}" class="hidden mt-1.5 p-2 bg-slate-950/90 rounded-xl border border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                        ${step.repSplits.map((split, rIdx) => `
+                                        <div class="text-[10px] font-mono text-slate-300 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 flex justify-between items-center">
+                                            <span class="text-slate-500 font-bold">R${rIdx + 1}:</span>
+                                            <span class="font-bold text-emerald-400">${split}</span>
+                                        </div>
+                                        `).join('')}
                                     </div>
-                                    `).join('')}
-                                </div>
-                            </div>` : ''}
-                            ${step.dateExecuted ? `
-                            <div class="flex items-center gap-2 pt-1">
-                                <span class="text-[9px] text-slate-500 font-semibold">Completed:</span>
-                                <input type="date" value="${step.dateExecuted}" onchange="updateWorkoutDate('${step.id}', this.value)" class="bg-slate-950 border border-slate-800 text-slate-400 text-[10px] px-2 py-0.5 rounded-lg focus:outline-none focus:border-indigo-500 cursor-pointer font-mono select-none">
-                            </div>` : ''}
-                        `}
+                                </div>` : ''}
+                                ${step.dateExecuted ? `
+                                <div class="flex items-center gap-2" data-flow-drawer-stop>
+                                    <span class="text-[10px] text-slate-500 font-semibold">Completed:</span>
+                                    <input type="date" value="${step.dateExecuted}" onchange="updateWorkoutDate('${step.id}', this.value)" class="bg-slate-950 border border-slate-800 text-slate-300 text-[10px] px-2 py-0.5 rounded-lg focus:outline-none focus:border-indigo-500 cursor-pointer font-mono select-none">
+                                </div>` : ''}
+                            `}
+
+                            <!-- Revealed Action Bar (Only Visible on the Single Tapped Row) -->
+                            <div class="flex items-center flex-wrap gap-1.5 pt-0.5" data-flow-drawer-stop>
+                                ${!step.completed ? `
+                                    ${showDoTodayButton ? `
+                                    <button type="button" onclick="pullWorkoutToToday('${step.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 active:scale-95 border border-teal-500/30 text-teal-300 hover:text-white text-[11px] font-bold transition-all cursor-pointer select-none">
+                                        <i class="fa-solid fa-bolt text-[10px]"></i> Do Today
+                                    </button>` : ''}
+                                    <button type="button" onclick="openSwapModifyModal('${step.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-indigo-500/20 active:scale-95 border border-slate-700/80 hover:border-indigo-500/40 text-slate-200 hover:text-white text-[11px] font-bold transition-all cursor-pointer select-none">
+                                        <i class="fa-solid fa-sliders text-[10px]"></i> Modify
+                                    </button>
+                                ` : `
+                                    <button type="button" onclick="openEditWorkoutModal('${step.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-indigo-500/20 active:scale-95 border border-slate-700/80 hover:border-indigo-500/40 text-slate-200 hover:text-indigo-200 text-[11px] font-bold transition-all cursor-pointer select-none">
+                                        <i class="fa-solid fa-pen-to-square text-[10px]"></i> Edit Log
+                                    </button>
+                                `}
+                                ${showAddOnThisRow ? `
+                                <button type="button" onclick="openAddActivityModal(${day})" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/50 hover:bg-indigo-500/15 active:scale-95 border border-slate-800 hover:border-indigo-500/30 text-slate-300 hover:text-indigo-200 text-[11px] font-bold transition-all cursor-pointer select-none">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> Add Activity
+                                </button>` : ''}
+                                ${showDeleteButton ? `
+                                <button type="button" onclick="removeSecondaryWorkout('${step.id}')" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/40 hover:bg-rose-500/15 active:scale-95 border border-slate-800 hover:border-rose-500/30 text-slate-400 hover:text-rose-300 text-[11px] font-bold transition-all cursor-pointer select-none" title="Remove Secondary Activity">
+                                    <i class="fa-solid fa-xmark text-[11px]"></i>
+                                </button>` : ''}
+                            </div>
+                        </div>
                     </div>
                 </div>`;
         });
 
-        dayHTML += `</div></div>`;
-        container.innerHTML += dayHTML;
-    });
+        return `
+            <div class="flex items-stretch ${rowToneClass} transition-colors" data-flow-slot="${day}">
+                <!-- Ultra-Slim Bare-Number Left Rail (Groups all activities for this slot) -->
+                <div class="w-8 shrink-0 border-r border-slate-800/60 flex items-center justify-center py-3 select-none">
+                    ${railNumberHTML}
+                </div>
+                <!-- Slot Activities -->
+                <div class="flex-1 min-w-0 divide-y divide-slate-800/50">
+                    ${activitiesHTML}
+                </div>
+            </div>`;
+    };
+
+    let finalHTML = '';
+
+    // Collapsible Completed Section (collapsed by default while active days remain)
+    if (completedDays.length > 0) {
+        const completedTitles = completedDays
+            .flatMap(d => d.dayWorkouts.map(w => w.workoutTitle))
+            .filter(Boolean)
+            .join(' · ');
+        const completedRowsHTML = completedDays
+            .map((entry, i) => renderDayRowHTML(entry.day, entry.dayWorkouts, i, true))
+            .join('');
+        const openByDefault = activeDays.length === 0 ? 'open' : '';
+
+        finalHTML += `
+            <details id="completed-flow-section" ${openByDefault} class="${activeDays.length > 0 ? 'border-b border-slate-800/90' : ''} group">
+                <summary class="px-3.5 py-2.5 bg-emerald-950/20 hover:bg-emerald-950/30 flex items-center justify-between gap-2 cursor-pointer list-none select-none transition-colors">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-check text-[9px]"></i>
+                        </span>
+                        <span class="text-xs font-extrabold text-emerald-300 shrink-0">${completedDays.length} Completed</span>
+                        ${completedTitles ? `<span class="text-[11px] text-slate-400 truncate">${completedTitles}</span>` : ''}
+                    </div>
+                    <i class="fa-solid fa-chevron-down text-[10px] text-slate-500 group-open:rotate-180 transition-transform shrink-0"></i>
+                </summary>
+                <div class="divide-y divide-slate-800/70 border-t border-slate-800/70">
+                    ${completedRowsHTML}
+                </div>
+            </details>`;
+    }
+
+    if (activeDays.length > 0) {
+        const activeRowsHTML = activeDays
+            .map((entry, i) => renderDayRowHTML(entry.day, entry.dayWorkouts, i, false))
+            .join('');
+        finalHTML += `
+            <div id="active-flow-rows" class="divide-y divide-slate-800/80">
+                ${activeRowsHTML}
+            </div>`;
+    }
+
+    container.innerHTML = finalHTML;
 }
 
 function renderNextActivityCard() {
@@ -667,7 +748,10 @@ function renderNextActivityCard() {
                                             ${nextStep.workoutTitle}
                                         </h2>
                                     </div>
-                                    <div class="flex items-center gap-3">
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="openEditWorkoutModal('${nextStep.id}')" class="w-8 h-8 rounded-lg bg-slate-900 hover:bg-indigo-500/20 border border-slate-700/80 hover:border-indigo-500/40 text-slate-300 hover:text-indigo-200 flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0" title="Edit Logged Workout" aria-label="Edit Logged Workout">
+                                            <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                        </button>
                                         <label class="relative flex items-center justify-center cursor-pointer w-8 h-8 rounded-lg group transition-all bg-teal-500 border border-teal-500 hover:bg-rose-500 hover:border-rose-500 shrink-0" title="Unsubmit Workout">
                                             <input type="checkbox" checked onchange="handleWorkoutCheckToggle('${nextStep.id}', ${isBenchmark}, '${nextStep.type}', this)" class="peer sr-only">
                                             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>

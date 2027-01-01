@@ -1,30 +1,39 @@
 function openProfileModal() {
             if (userProfileData) {
-                if (userProfileData.birthYear) {
-                    document.getElementById('modal-birthyear').value = userProfileData.birthYear;
-                } else if (userProfileData.age) {
-                    document.getElementById('modal-birthyear').value = new Date().getFullYear() - userProfileData.age;
-                } else {
-                    document.getElementById('modal-birthyear').value = "";
+                const byEl = document.getElementById('modal-birthyear');
+                if (byEl) {
+                    if (userProfileData.birthYear) byEl.value = userProfileData.birthYear;
+                    else if (userProfileData.age) byEl.value = new Date().getFullYear() - userProfileData.age;
+                    else byEl.value = "";
                 }
-                document.getElementById('modal-weight').value = userProfileData.weight || "";
-                document.getElementById('modal-target-weight').value = userProfileData.targetWeight || "";
-                document.getElementById('modal-sex').value = userProfileData.sex || "male";
-                if (userProfileData.heightInches) {
-                    document.getElementById('modal-height-ft').value = Math.floor(userProfileData.heightInches / 12);
-                    document.getElementById('modal-height-in').value = userProfileData.heightInches % 12;
-                } else {
-                    document.getElementById('modal-height-ft').value = "";
-                    document.getElementById('modal-height-in').value = "";
+                const wEl = document.getElementById('modal-weight');
+                if (wEl) wEl.value = userProfileData.weight || "";
+                const twEl = document.getElementById('modal-target-weight');
+                if (twEl) twEl.value = userProfileData.targetWeight || "";
+                const sexEl = document.getElementById('modal-sex');
+                if (sexEl) sexEl.value = userProfileData.sex || "male";
+                const ftEl = document.getElementById('modal-height-ft');
+                const inEl = document.getElementById('modal-height-in');
+                if (ftEl && inEl) {
+                    if (userProfileData.heightInches) {
+                        ftEl.value = Math.floor(userProfileData.heightInches / 12);
+                        inEl.value = userProfileData.heightInches % 12;
+                    } else {
+                        ftEl.value = "";
+                        inEl.value = "";
+                    }
                 }
-                document.getElementById('modal-workout-length').value = userProfileData.desiredWorkoutLength || 45;
-                document.getElementById('modal-days-available').value = userProfileData.daysAvailable || 4;
-                document.getElementById('modal-include-strength').value = userProfileData.strengthType || "runner_specific";
-                document.getElementById('modal-why-notes').value = userProfileData.why || "";
+                const lenEl = document.getElementById('modal-workout-length');
+                if (lenEl) lenEl.value = userProfileData.desiredWorkoutLength || 45;
+                const daysEl = document.getElementById('modal-days-available');
+                if (daysEl) daysEl.value = userProfileData.daysAvailable || 4;
+                const strEl = document.getElementById('modal-include-strength');
+                if (strEl) strEl.value = userProfileData.strengthType || "runner_specific";
+                const whyEl = document.getElementById('modal-why-notes');
+                if (whyEl) whyEl.value = userProfileData.why || "";
                 const modalBaselineEl = document.getElementById('modal-baseline-notes');
                 if (modalBaselineEl) modalBaselineEl.value = userProfileData.userBaselineNotes || "";
 
-                // Fix for users who had their personal notes accidentally copied to chronic limitations
                 let chronic = userProfileData.chronicLimitations || "";
                 if (chronic === (userProfileData.userBaselineNotes || "")) {
                     chronic = "";
@@ -34,40 +43,14 @@ function openProfileModal() {
                 const modalAcuteEl = document.getElementById('modal-acute-injuries');
                 if (modalAcuteEl) modalAcuteEl.value = userProfileData.acuteInjuries || "";
 
-                const hwChecked = userProfileData.equipmentList || [];
-                window.selectedEquipment = new Set(hwChecked);
-                if (window.renderBubbles) window.renderBubbles('modal-equipment-bubbles');
+                if (document.getElementById('modal-equipment-bubbles')) {
+                    const hwChecked = userProfileData.equipmentList || [];
+                    window.selectedEquipment = new Set(hwChecked);
+                    if (window.renderBubbles) window.renderBubbles('modal-equipment-bubbles');
+                }
 
                 modalGPXCleared = false;
-                const statusEl = document.getElementById('modal-gpx-status');
-                const clearBtn = document.getElementById('modal-gpx-clear-btn');
-                if (statusEl) {
-                    if (userProfileData.parsedBaselineWorkout) {
-                        statusEl.className = "text-[10px] text-indigo-400 font-bold";
-                        statusEl.innerText = `Current: ${userProfileData.parsedBaselineWorkout.fileName}`;
-                        if (clearBtn) clearBtn.classList.remove('hidden');
-                    } else {
-                        statusEl.className = "text-[10px] text-slate-500 italic";
-                        statusEl.innerText = "No file uploaded";
-                        if (clearBtn) clearBtn.classList.add('hidden');
-                    }
-                }
                 tempModalGPXData = null;
-
-                // Check if user is missing AI Insights or Journey Blueprint
-                const refreshBtn = document.getElementById('btn-refresh-insights');
-                if (refreshBtn) {
-                    const hasInsights = userProfileData && userProfileData.healthInsights;
-                    const hasEnrichedMacrocyclePlan = userProfileData && userProfileData.macrocyclePlan && userProfileData.macrocyclePlan.length > 0 && userProfileData.macrocyclePlan[0].expectedDurationWeeks;
-                    const hasTips = typeof activePhaseWorkouts !== 'undefined' && activePhaseWorkouts.length > 0 && activePhaseWorkouts.every(w => w.jitPreparationTip);
-                    if (hasInsights && hasTips && hasEnrichedMacrocyclePlan) {
-                        refreshBtn.classList.add('hidden');
-                        refreshBtn.classList.remove('flex');
-                    } else {
-                        refreshBtn.classList.remove('hidden');
-                        refreshBtn.classList.add('flex');
-                    }
-                }
 
                 const notifToggle = document.getElementById('modal-weight-notifications-toggle');
                 if (notifToggle) {
@@ -84,185 +67,69 @@ function openProfileModal() {
                 if (dietaryNotesEl) {
                     dietaryNotesEl.value = (userProfileData && userProfileData.dietaryPreferences) || "";
                 }
-
-                const secGoalSection = document.getElementById('modal-secondary-goal-section');
-                if (secGoalSection) {
-                    const eligible = typeof isSecondaryGoalEligible === 'function'
-                        ? isSecondaryGoalEligible(userProfileData)
-                        : ['intermediate', 'advanced'].includes((userProfileData?.fitnessLevel || '').toLowerCase());
-                    secGoalSection.classList.toggle('hidden', !eligible);
-                    if (eligible) {
-                        const sg = userProfileData.secondaryGoal || {};
-                        const sgToggle = document.getElementById('modal-sec-goal-toggle');
-                        const sgPreset = document.getElementById('modal-sec-goal-preset');
-                        const sgLabel = document.getElementById('modal-sec-goal-label');
-                        const sgNotes = document.getElementById('modal-sec-goal-notes');
-                        if (sgToggle) sgToggle.checked = Boolean(sg.enabled);
-                        if (typeof toggleModalSecondaryGoalUI === 'function') toggleModalSecondaryGoalUI(Boolean(sg.enabled));
-                        if (sgPreset) sgPreset.value = sg.preset || 'vertical_jump';
-                        if (sgLabel) sgLabel.value = sg.label || '';
-                        if (sgNotes) sgNotes.value = sg.notes || '';
-                    }
-                }
-
-                const healthDateSection = document.getElementById('modal-health-target-date-section');
-                if (healthDateSection) {
-                    const isHealth = userProfileData && userProfileData.primaryGoal === 'health';
-                    healthDateSection.classList.toggle('hidden', !isHealth);
-                    if (isHealth) {
-                        const hdEl = document.getElementById('modal-health-target-date');
-                        if (hdEl) hdEl.value = (typeof getProfileTargetDate === 'function' ? getProfileTargetDate(userProfileData) : userProfileData.targetDate) || "";
-                    }
-                }
-
-                const raceSettingsSection = document.getElementById('modal-race-logistics-section');
-                if (raceSettingsSection) {
-                    const isRace = userProfileData && userProfileData.primaryGoal === 'race';
-                    raceSettingsSection.classList.toggle('hidden', !isRace);
-                    if (isRace) {
-                        const zipEl = document.getElementById('modal-race-zip');
-                        const timeEl = document.getElementById('modal-race-time');
-                        const dateEl = document.getElementById('modal-race-date');
-                        if (zipEl) zipEl.value = userProfileData.raceZipCode || "";
-                        if (timeEl) timeEl.value = userProfileData.raceStartTime || "08:00";
-                        if (dateEl) dateEl.value = (typeof getProfileTargetDate === 'function' ? getProfileTargetDate(userProfileData) : userProfileData.targetDate) || "";
-                    }
-                }
-
-                if (typeof window.validateTargetWeight === 'function') {
-                    window.validateTargetWeight();
-                }
             }
-            document.getElementById('profile-edit-modal').classList.remove('hidden');
+            const modal = document.getElementById('profile-edit-modal');
+            if (modal) modal.classList.remove('hidden');
         }
 
 function closeProfileModal() {
-            document.getElementById('profile-edit-modal').classList.add('hidden');
+            const modal = document.getElementById('profile-edit-modal');
+            if (modal) modal.classList.add('hidden');
         }
 
 function saveProfileModal() {
-            const lengthVal = parseInt(document.getElementById('modal-workout-length').value) || 45;
-            const weightVal = parseFloat(document.getElementById('modal-weight').value) || null;
-            const targetWeightVal = parseFloat(document.getElementById('modal-target-weight').value) || null;
-            const ftVal = parseInt(document.getElementById('modal-height-ft').value) || 0;
-            const inVal = parseInt(document.getElementById('modal-height-in').value) || 0;
-            const heightInchesVal = (ftVal * 12) + inVal > 0 ? (ftVal * 12) + inVal : null;
-            const daysAvailableVal = parseInt(document.getElementById('modal-days-available').value) || 4;
-            const strengthTypeVal = document.getElementById('modal-include-strength').value;
-            const whyNotesVal = document.getElementById('modal-why-notes').value.trim();
+            const ftEl = document.getElementById('modal-height-ft');
+            const inEl = document.getElementById('modal-height-in');
+            const ftVal = ftEl ? (parseInt(ftEl.value) || 0) : 0;
+            const inVal = inEl ? (parseInt(inEl.value) || 0) : 0;
+            const heightInchesVal = (ftEl || inEl) && ((ftVal * 12) + inVal > 0) ? (ftVal * 12) + inVal : null;
+
+            const lenEl = document.getElementById('modal-workout-length');
+            const weightEl = document.getElementById('modal-weight');
+            const targetWeightEl = document.getElementById('modal-target-weight');
+            const daysEl = document.getElementById('modal-days-available');
+            const strengthEl = document.getElementById('modal-include-strength');
+            const whyEl = document.getElementById('modal-why-notes');
             const baselineEl = document.getElementById('modal-baseline-notes');
             const chronicEl = document.getElementById('modal-chronic-limitations');
             const acuteEl = document.getElementById('modal-acute-injuries');
-            const baselineVal = baselineEl ? baselineEl.value.trim() : null;
-            const chronicVal = chronicEl ? chronicEl.value.trim() : null;
-            const acuteVal = acuteEl ? acuteEl.value.trim() : null;
-
-            const hardwareList = Array.from(window.selectedEquipment);
-
             const notifToggle = document.getElementById('modal-weight-notifications-toggle');
-            const notificationsEnabledVal = notifToggle ? notifToggle.checked : false;
-
             const pmToggle = document.getElementById('modal-prescriptive-meals-toggle');
-            const prescriptiveMealsVal = pmToggle ? pmToggle.checked : false;
             const dietaryNotesEl = document.getElementById('modal-dietary-notes');
-            const dietaryPreferencesVal = dietaryNotesEl ? dietaryNotesEl.value.trim() : "";
+
+            const notificationsEnabledVal = notifToggle ? notifToggle.checked : Boolean(userProfileData?.notificationsEnabled);
 
             if (db && userId) {
                 const updates = {
-                    desiredWorkoutLength: lengthVal,
-                    weight: weightVal,
-                    heightInches: heightInchesVal,
-                    daysAvailable: daysAvailableVal,
-                    includeStrength: strengthTypeVal !== 'none',
-                    strengthType: strengthTypeVal,
-                    why: whyNotesVal,
-                    ...(baselineVal !== null ? { userBaselineNotes: baselineVal } : {}),
-                    ...(chronicVal !== null ? { chronicLimitations: chronicVal } : {}),
-                    ...(acuteVal !== null ? { acuteInjuries: acuteVal } : {}),
-                    equipmentList: hardwareList,
-                    notificationsEnabled: notificationsEnabledVal,
-                    prescriptiveMeals: prescriptiveMealsVal,
-                    dietaryPreferences: dietaryPreferencesVal
+                    notificationsEnabled: notificationsEnabledVal
                 };
-                const modalZipEl = document.getElementById('modal-race-zip');
-                const modalTimeEl = document.getElementById('modal-race-time');
-                const modalDateEl = document.getElementById('modal-race-date');
-                if (userProfileData && userProfileData.primaryGoal === 'race') {
-                    if (modalZipEl) updates.raceZipCode = modalZipEl.value.trim() || null;
-                    if (modalTimeEl) updates.raceStartTime = modalTimeEl.value.trim() || "08:00";
-                    if (modalDateEl && modalDateEl.value.trim()) {
-                        updates.targetDate = modalDateEl.value.trim();
-                        updates["dynamicGoalData.targetDate"] = modalDateEl.value.trim();
-                    }
-                } else if (userProfileData && userProfileData.primaryGoal === 'health') {
-                    const hdEl = document.getElementById('modal-health-target-date');
-                    if (hdEl) {
-                        const hdVal = hdEl.value.trim();
-                        updates.targetDate = hdVal || null;
-                        updates["dynamicGoalData.targetDate"] = hdVal || null;
-                    }
+                if (ftEl || inEl) updates.heightInches = heightInchesVal;
+                if (lenEl) updates.desiredWorkoutLength = parseInt(lenEl.value) || 45;
+                if (weightEl) updates.weight = parseFloat(weightEl.value) || null;
+                if (targetWeightEl && parseFloat(targetWeightEl.value)) updates.targetWeight = parseFloat(targetWeightEl.value);
+                if (daysEl) updates.daysAvailable = parseInt(daysEl.value) || 4;
+                if (strengthEl) {
+                    updates.includeStrength = strengthEl.value !== 'none';
+                    updates.strengthType = strengthEl.value;
                 }
+                if (whyEl) updates.why = whyEl.value.trim();
+                if (baselineEl) updates.userBaselineNotes = baselineEl.value.trim();
+                if (chronicEl) updates.chronicLimitations = chronicEl.value.trim();
+                if (acuteEl) updates.acuteInjuries = acuteEl.value.trim();
+                if (document.getElementById('modal-equipment-bubbles') && window.selectedEquipment) {
+                    updates.equipmentList = Array.from(window.selectedEquipment);
+                }
+                if (pmToggle) updates.prescriptiveMeals = pmToggle.checked;
+                if (dietaryNotesEl) updates.dietaryPreferences = dietaryNotesEl.value.trim();
 
-                const eligibleForSecGoal = typeof isSecondaryGoalEligible === 'function'
-                    ? isSecondaryGoalEligible(userProfileData)
-                    : ['intermediate', 'advanced'].includes((userProfileData?.fitnessLevel || '').toLowerCase());
-                if (eligibleForSecGoal) {
-                    const sgToggle = document.getElementById('modal-sec-goal-toggle');
-                    const sgPreset = document.getElementById('modal-sec-goal-preset');
-                    const sgLabel = document.getElementById('modal-sec-goal-label');
-                    const sgNotes = document.getElementById('modal-sec-goal-notes');
-                    if (sgToggle) {
-                        updates.secondaryGoal = {
-                            enabled: Boolean(sgToggle.checked),
-                            preset: sgPreset ? sgPreset.value : 'vertical_jump',
-                            label: (sgLabel ? sgLabel.value.trim() : '') || '',
-                            notes: sgNotes ? sgNotes.value.trim() : ''
-                        };
-                        if (userProfileData) userProfileData.secondaryGoal = updates.secondaryGoal;
-                    }
-                }
                 if (userProfileData) {
-                    userProfileData.notificationsEnabled = notificationsEnabledVal;
-                    userProfileData.prescriptiveMeals = prescriptiveMealsVal;
-                    userProfileData.dietaryPreferences = dietaryPreferencesVal;
+                    Object.assign(userProfileData, updates);
                 }
                 if (typeof checkWeightReminderBanner === 'function') checkWeightReminderBanner(userProfileData);
-                if (targetWeightVal) updates.targetWeight = targetWeightVal;
-
-                if (userProfileData && userProfileData.weight !== weightVal) {
-                    let historyUpdate = userProfileData.bmiHistory || [];
-                    if (historyUpdate.length === 0 && userProfileData.weight) {
-                        historyUpdate.push({
-                            date: userProfileData.journeyStartDate || new Date().toISOString(),
-                            weight: userProfileData.weight
-                        });
-                    }
-                    historyUpdate.push({
-                        date: new Date().toISOString(),
-                        weight: weightVal
-                    });
-                    updates.bmiHistory = historyUpdate;
-                }
-
-                if (modalGPXCleared) {
-                    updates.parsedBaselineWorkout = firebase.firestore.FieldValue.delete();
-                } else if (tempModalGPXData) {
-                    updates.parsedBaselineWorkout = tempModalGPXData;
-                    // Auto-adjust baseline parameters
-                    updates.baseline5k = tempModalGPXData.pace;
-                    updates.currentEstimated5k = tempModalGPXData.pace;
-
-                    const minSec = tempModalGPXData.pace.split(':');
-                    if (minSec.length === 2) {
-                        document.getElementById('input-min').value = parseInt(minSec[0]);
-                        document.getElementById('input-sec').value = parseInt(minSec[1]);
-                    }
-                }
 
                 db.collection("users").doc(userId).update(updates).then(() => {
-                    console.log("Profile updated successfully in Firestore.");
-                    tempModalGPXData = null;
-                    calculateTargetPaces();
+                    console.log("Account preferences updated successfully in Firestore.");
+                    if (typeof calculateTargetPaces === 'function') calculateTargetPaces();
                     closeProfileModal();
                 }).catch(err => {
                     console.error("Failed to update profile constraints:", err);
@@ -272,6 +139,203 @@ function saveProfileModal() {
                 closeProfileModal();
             }
         }
+
+// =========================================================================
+// SLICE 4.2: DEDICATED FUELING & MEAL PREFERENCES MINI-MODAL
+// =========================================================================
+function openFuelingPrefsModal() {
+            const p = typeof userProfileData !== 'undefined' ? userProfileData : null;
+            const toggle = document.getElementById('fuel-modal-prescriptive-toggle');
+            const notes = document.getElementById('fuel-modal-dietary-notes');
+            const isChecked = Boolean(p && p.prescriptiveMeals);
+            if (toggle) toggle.checked = isChecked;
+            if (notes) notes.value = (p && p.dietaryPreferences) || '';
+            toggleFuelingModalNotes(isChecked);
+            const modal = document.getElementById('fueling-prefs-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+window.openFuelingPrefsModal = openFuelingPrefsModal;
+
+function closeFuelingPrefsModal() {
+            const modal = document.getElementById('fueling-prefs-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+window.closeFuelingPrefsModal = closeFuelingPrefsModal;
+
+function toggleFuelingModalNotes(isChecked) {
+            const wrap = document.getElementById('fuel-modal-dietary-wrap');
+            if (!wrap) return;
+            wrap.classList.toggle('opacity-60', !isChecked);
+        }
+window.toggleFuelingModalNotes = toggleFuelingModalNotes;
+
+async function saveFuelingPrefsModal(alsoRefresh = true) {
+            const toggle = document.getElementById('fuel-modal-prescriptive-toggle');
+            const notes = document.getElementById('fuel-modal-dietary-notes');
+            const btn = document.getElementById('btn-save-fueling-prefs');
+            const prescriptiveMeals = Boolean(toggle && toggle.checked);
+            const dietaryPreferences = notes ? notes.value.trim() : '';
+
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin text-[10px]"></i> ${alsoRefresh ? 'Saving & Refreshing...' : 'Saving...'}`;
+            }
+
+            try {
+                if (typeof userProfileData !== 'undefined' && userProfileData) {
+                    userProfileData.prescriptiveMeals = prescriptiveMeals;
+                    userProfileData.dietaryPreferences = dietaryPreferences;
+                }
+                if (typeof db !== 'undefined' && db && typeof userId !== 'undefined' && userId) {
+                    await db.collection('users').doc(userId).update({
+                        prescriptiveMeals,
+                        dietaryPreferences
+                    });
+                }
+                if (alsoRefresh && typeof window.refreshNutritionOnly === 'function') {
+                    await window.refreshNutritionOnly(null);
+                }
+                closeFuelingPrefsModal();
+            } catch (err) {
+                console.error('Failed to save fueling preferences:', err);
+                alert('Could not save fueling preferences: ' + (err.message || 'Unknown error'));
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        }
+window.saveFuelingPrefsModal = saveFuelingPrefsModal;
+
+// =========================================================================
+// SLICE 4.2: PLAN-TAB TRAINING SETUP & INLINE TARGET DATE
+// =========================================================================
+function syncPlanTrainingSetupUI(profile) {
+            const p = profile || (typeof userProfileData !== 'undefined' ? userProfileData : null);
+            if (!p) return;
+
+            const daysEl = document.getElementById('plan-setup-days');
+            const lenEl = document.getElementById('plan-setup-length');
+            const strEl = document.getElementById('plan-setup-strength');
+            const sumEl = document.getElementById('plan-setup-summary-text');
+
+            const daysVal = Number(p.daysAvailable) || 4;
+            const lenVal = Number(p.desiredWorkoutLength) || 45;
+            const strVal = p.strengthType || 'runner_specific';
+            const equipArr = Array.isArray(p.equipmentList) ? p.equipmentList : [];
+
+            if (daysEl && document.activeElement !== daysEl) daysEl.value = daysVal;
+            if (lenEl && document.activeElement !== lenEl) lenEl.value = lenVal;
+            if (strEl && document.activeElement !== strEl) strEl.value = strVal;
+
+            if (document.getElementById('plan-setup-equipment-bubbles')) {
+                window.selectedEquipment = new Set(equipArr);
+                if (typeof window.renderBubbles === 'function') window.renderBubbles('plan-setup-equipment-bubbles');
+            }
+
+            if (sumEl) {
+                const strLabels = { runner_specific: 'Running Specific', full_body: 'Full Body', none: 'No Strength' };
+                const gearBit = equipArr.length > 0 ? ` · ${equipArr.length} gear` : '';
+                sumEl.innerText = `${daysVal} days/wk · ${lenVal} mins · ${strLabels[strVal] || strVal}${gearBit}`;
+            }
+
+            // Goal & Athlete Why 1-line summary preview
+            const whySumEl = document.getElementById('journey-why-summary-text');
+            if (whySumEl) {
+                const isOF = p.journeyStatus === 'open_flow' || p.primaryGoal === 'open_flow';
+                const isVL = p.journeyStatus === 'recovery_lap';
+                const whyTxt = (p.whyMotivation || p.why || '').trim();
+                const goalBit = (!isOF && !isVL && p.journeyTitle) ? p.journeyTitle : '';
+                const parts = [];
+                if (goalBit) parts.push(goalBit);
+                if (whyTxt) parts.push(`"${whyTxt}"`);
+                whySumEl.innerText = parts.length > 0 ? parts.join(' · ') : 'Tap to edit your Why, Goal Title, or Target Date';
+            }
+
+            // Target Date inline editor (shown on active goals, hidden in Open Flow / Victory Lap)
+            const tdWrap = document.getElementById('journey-target-date-wrap');
+            const tdInput = document.getElementById('journey-target-date-input');
+            const tdClear = document.getElementById('journey-target-date-clear-btn');
+            const isOpenFlow = p.journeyStatus === 'open_flow' || p.primaryGoal === 'open_flow';
+            const isVictoryLap = p.journeyStatus === 'recovery_lap';
+            if (tdWrap) {
+                tdWrap.classList.toggle('hidden', isOpenFlow || isVictoryLap);
+                if (!isOpenFlow && !isVictoryLap) {
+                    const resolvedDate = (typeof getProfileTargetDate === 'function' ? getProfileTargetDate(p) : p.targetDate) || '';
+                    if (tdInput && document.activeElement !== tdInput) tdInput.value = resolvedDate;
+                    if (tdClear) tdClear.classList.toggle('hidden', p.primaryGoal !== 'health' || !resolvedDate);
+                }
+            }
+        }
+window.syncPlanTrainingSetupUI = syncPlanTrainingSetupUI;
+
+async function savePlanTrainingSetup() {
+            const daysVal = Math.min(7, Math.max(1, parseInt(document.getElementById('plan-setup-days')?.value, 10) || 4));
+            const lenVal = Math.min(180, Math.max(15, parseInt(document.getElementById('plan-setup-length')?.value, 10) || 45));
+            const strVal = document.getElementById('plan-setup-strength')?.value || 'runner_specific';
+            const hardwareList = window.selectedEquipment ? Array.from(window.selectedEquipment) : (userProfileData?.equipmentList || []);
+
+            const updates = {
+                daysAvailable: daysVal,
+                desiredWorkoutLength: lenVal,
+                includeStrength: strVal !== 'none',
+                strengthType: strVal,
+                equipmentList: hardwareList
+            };
+
+            if (typeof userProfileData !== 'undefined' && userProfileData) {
+                Object.assign(userProfileData, updates);
+            }
+            if (typeof db !== 'undefined' && db && typeof userId !== 'undefined' && userId) {
+                try {
+                    await db.collection('users').doc(userId).update(updates);
+                } catch (err) {
+                    console.error('Failed to save training setup:', err);
+                    alert('Could not save Training Setup: ' + (err.message || 'Unknown error'));
+                    return;
+                }
+            }
+            syncPlanTrainingSetupUI(userProfileData);
+            const st = document.getElementById('plan-setup-save-status');
+            if (st) {
+                st.classList.remove('hidden');
+                setTimeout(() => st.classList.add('hidden'), 1800);
+            }
+        }
+window.savePlanTrainingSetup = savePlanTrainingSetup;
+
+async function saveGoalTargetDateFromPlan(clearDate = false) {
+            const tdInput = document.getElementById('journey-target-date-input');
+            const newDate = clearDate ? null : ((tdInput?.value || '').trim() || null);
+            if (clearDate && tdInput) tdInput.value = '';
+
+            if (typeof userProfileData !== 'undefined' && userProfileData) {
+                userProfileData.targetDate = newDate;
+                if (userProfileData.dynamicGoalData) userProfileData.dynamicGoalData.targetDate = newDate;
+            }
+            if (typeof db !== 'undefined' && db && typeof userId !== 'undefined' && userId) {
+                try {
+                    await db.collection('users').doc(userId).update({
+                        targetDate: newDate,
+                        "dynamicGoalData.targetDate": newDate
+                    });
+                } catch (err) {
+                    console.error('Failed to update target date:', err);
+                    alert('Could not update target date: ' + (err.message || 'Unknown error'));
+                    return;
+                }
+            }
+            if (typeof syncRaceWeekNavAndBanners === 'function') syncRaceWeekNavAndBanners();
+            syncPlanTrainingSetupUI(userProfileData);
+            const st = document.getElementById('journey-why-save-status');
+            if (st) {
+                st.classList.remove('hidden');
+                setTimeout(() => st.classList.add('hidden'), 1800);
+            }
+        }
+window.saveGoalTargetDateFromPlan = saveGoalTargetDateFromPlan;
 
 window.toggleDietaryNotes = function (checked) {
             const container = document.getElementById('modal-dietary-notes-container');
@@ -393,10 +457,9 @@ async function refreshAITimelineDetails() {
                 if (data.overarchingTheme) userProfileData.overarchingTheme = data.overarchingTheme;
                 updateTimelineView(userProfileData.currentPhaseIndex || 1);
 
-                closeProfileModal();
                 alert("AI Timeline Phases successfully refreshed!");
                 if (btn) {
-                    btn.innerHTML = `<i class="fa-solid fa-timeline"></i> Refresh AI Timeline Details`;
+                    btn.innerHTML = `<i class="fa-solid fa-rotate text-[11px]"></i>`;
                     btn.disabled = false;
                 }
             } catch (err) {
@@ -404,7 +467,7 @@ async function refreshAITimelineDetails() {
                 alert("Failed to refresh AI Timeline Details: " + (err.message || "Unknown error"));
                 const btn = document.getElementById('btn-refresh-timeline');
                 if (btn) {
-                    btn.innerHTML = `<i class="fa-solid fa-timeline"></i> Refresh AI Timeline Details`;
+                    btn.innerHTML = `<i class="fa-solid fa-rotate text-[11px]"></i>`;
                     btn.disabled = false;
                 }
             }

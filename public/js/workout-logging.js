@@ -166,8 +166,16 @@ function submitWorkout(activityId, isBenchmark, defaultType, cbElement) {
 function unsubmitWorkout(activityId) {
             const workoutDocRef = db.collection("users").doc(userId).collection("active_phase").doc(activityId);
             workoutDocRef.update({
-                completed: false
+                completed: false,
+                dateExecuted: null
             }).then(() => {
+                if (typeof activePhaseWorkouts !== 'undefined') {
+                    const idx = activePhaseWorkouts.findIndex(w => w.id === activityId);
+                    if (idx !== -1) {
+                        activePhaseWorkouts[idx].completed = false;
+                        activePhaseWorkouts[idx].dateExecuted = null;
+                    }
+                }
                 console.log("Workout unsubmitted.");
             }).catch(err => {
                 console.error("Failed to unsubmit workout:", err);
@@ -938,6 +946,32 @@ function getAccurateStrengthExerciseCount(step) {
 // -----------------------------------------------------------------------------
 let currentEditingWorkout = null;
 
+function editModalUsesDistance(typeVal) {
+    const t = String(typeVal || '').toLowerCase();
+    return ['run', 'easy', 'long', 'tempo', 'interval', 'fast', 'walk', 'bike', 'swim'].includes(t);
+}
+
+function syncEditWorkoutModalFieldsForType(typeVal) {
+    const usesDist = editModalUsesDistance(typeVal);
+    const distWrap = document.getElementById('edit-workout-distance-wrap');
+    const paceRow = document.getElementById('edit-workout-pace-row');
+    const durWrap = document.getElementById('edit-workout-duration-wrap');
+    const notesInput = document.getElementById('edit-workout-notes');
+
+    if (distWrap) distWrap.classList.toggle('hidden', !usesDist);
+    if (paceRow) paceRow.classList.toggle('hidden', !usesDist);
+    if (durWrap) durWrap.classList.toggle('sm:col-span-2', !usesDist);
+    if (notesInput) {
+        notesInput.placeholder = usesDist
+            ? 'How did the session feel? Shoes, weather, terrain...'
+            : 'How did the session feel? Weights used, energy, soreness...';
+    }
+    if (usesDist) {
+        updateEditModalPacePreview();
+    }
+}
+window.syncEditWorkoutModalFieldsForType = syncEditWorkoutModalFieldsForType;
+
 async function openEditWorkoutModal(workoutId) {
     const modal = document.getElementById('edit-workout-modal');
     if (!modal) return;
@@ -989,13 +1023,17 @@ async function openEditWorkoutModal(workoutId) {
 
     // Activity Type
     const typeSelect = document.getElementById('edit-workout-type');
+    let matchedVal = 'run';
     if (typeSelect) {
         const rawType = (workout.actualActivityType || workout.type || 'run').toLowerCase();
-        let matchedVal = 'run';
-        for (let opt of typeSelect.options) {
-            if (rawType.includes(opt.value) || opt.value.includes(rawType)) {
-                matchedVal = opt.value;
-                break;
+        if (['core', 'yoga', 'stretching', 'mobility'].includes(rawType)) {
+            matchedVal = 'strength';
+        } else {
+            for (let opt of typeSelect.options) {
+                if (rawType.includes(opt.value) || opt.value.includes(rawType)) {
+                    matchedVal = opt.value;
+                    break;
+                }
             }
         }
         typeSelect.value = matchedVal;
@@ -1004,7 +1042,11 @@ async function openEditWorkoutModal(workoutId) {
     // Distance
     const distInput = document.getElementById('edit-workout-distance');
     if (distInput) {
-        distInput.value = (workout.actualLoggedDistance !== undefined && workout.actualLoggedDistance !== null && workout.actualLoggedDistance !== '') ? workout.actualLoggedDistance : (workout.targetDistance || '');
+        if (editModalUsesDistance(matchedVal)) {
+            distInput.value = (workout.actualLoggedDistance !== undefined && workout.actualLoggedDistance !== null && workout.actualLoggedDistance !== '') ? workout.actualLoggedDistance : (workout.targetDistance || '');
+        } else {
+            distInput.value = '';
+        }
     }
 
     // Duration (Mins & Secs)
@@ -1061,7 +1103,7 @@ async function openEditWorkoutModal(workoutId) {
         }
     }
 
-    updateEditModalPacePreview();
+    syncEditWorkoutModalFieldsForType(matchedVal);
 
     // Show Modal
     modal.classList.remove('hidden');
@@ -1123,13 +1165,14 @@ async function saveWorkoutEdits() {
 
     const dateVal = document.getElementById('edit-workout-date')?.value || new Date().toISOString().split('T')[0];
     const typeVal = document.getElementById('edit-workout-type')?.value || 'run';
-    const distVal = parseFloat(document.getElementById('edit-workout-distance')?.value) || null;
+    const usesDist = editModalUsesDistance(typeVal);
+    const distVal = usesDist ? (parseFloat(document.getElementById('edit-workout-distance')?.value) || null) : null;
     const minsVal = parseFloat(document.getElementById('edit-workout-dur-mins')?.value) || 0;
     const secsVal = parseFloat(document.getElementById('edit-workout-dur-secs')?.value) || 0;
     const totalDurationMins = (minsVal > 0 || secsVal > 0) ? (minsVal + (secsVal / 60)) : null;
 
     let paceStr = null;
-    if (distVal && distVal > 0 && totalDurationMins && totalDurationMins > 0) {
+    if (usesDist && distVal && distVal > 0 && totalDurationMins && totalDurationMins > 0) {
         const totalSec = (minsVal * 60) + secsVal;
         const paceSecPerMi = Math.round(totalSec / distVal);
         const pMin = Math.floor(paceSecPerMi / 60);
@@ -1218,7 +1261,7 @@ async function saveWorkoutEdits() {
     } finally {
         if (saveBtn) {
             saveBtn.disabled = false;
-            saveBtn.innerHTML = '<i class="fa-solid fa-check text-[10px]"></i> Save Changes';
+            saveBtn.innerHTML = '<i class="fa-solid fa-check text-[10px]"></i> Save';
         }
     }
 }
@@ -1235,18 +1278,20 @@ async function revertWorkoutCompletion() {
             ? db.collection("users").doc(userId).collection("history").doc(workoutId)
             : db.collection("users").doc(userId).collection("active_phase").doc(workoutId);
 
-        await docRef.update({ completed: false });
+        await docRef.update({ completed: false, dateExecuted: null });
 
         if (!isHistory && typeof activePhaseWorkouts !== 'undefined') {
             const idx = activePhaseWorkouts.findIndex(w => w.id === workoutId);
             if (idx !== -1) {
                 activePhaseWorkouts[idx].completed = false;
+                activePhaseWorkouts[idx].dateExecuted = null;
             }
         }
         if (typeof cachedHistoryWorkouts !== 'undefined') {
             const hIdx = cachedHistoryWorkouts.findIndex(w => w.id === workoutId);
             if (hIdx !== -1) {
                 cachedHistoryWorkouts[hIdx].completed = false;
+                cachedHistoryWorkouts[hIdx].dateExecuted = null;
             }
         }
 

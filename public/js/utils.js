@@ -2,7 +2,7 @@
 // APP VERSION & ENVIRONMENT STAMP (Single Source of Truth)
 // Bump YOURFLOW_APP_VERSION / YOURFLOW_BUILD_TAG on each release
 // -----------------------------------------------------------------------------
-window.YOURFLOW_APP_VERSION = 'v3.7.0';
+window.YOURFLOW_APP_VERSION = 'v3.7.1';
 window.YOURFLOW_BUILD_TAG = '2026.12.31';
 
 function hydrateAppVersionLabels() {
